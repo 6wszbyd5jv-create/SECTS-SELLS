@@ -1702,9 +1702,7 @@ function showTitle() {
   ensureStart(); buildScene(); syncTank();
   ui.innerHTML = "";
   const o = el("div", "overlay title"), m = el("div", "modal");
-  m.appendChild(el("h1", "", "Brood Brawl"));
-  m.appendChild(el("div", "", "Start with three ordinary purebred bugs. Cross them into weird hybrids with horns, claws, shells and stingers. Bet on the pro fights, then send your own hybrid in against the pros."));
-  m.appendChild(el("div", "muted", "One good hit pops a bug. A bug that pops in the arena is gone for good."));
+  m.appendChild(el("h1", "", document.title));
   m.appendChild(btn(save.fights || save.day > 1 ? "Continue" : "Start", "big", () => { initAudio(); showTank(); }));
   o.appendChild(m); ui.appendChild(o);
 }
