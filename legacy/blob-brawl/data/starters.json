@@ -1,0 +1,8 @@
+[
+  { "id": "s1", "name": "Bloop",  "size": 2, "weapon": "claws",   "armor": "bare",   "loco": "legs",  "organ": "gut",   "hue": 200 },
+  { "id": "s2", "name": "Gubba",  "size": 3, "weapon": "nub",     "armor": "scales", "loco": "crawl", "organ": "heart", "hue": 140 },
+  { "id": "s3", "name": "Pip",    "size": 1, "weapon": "claws",   "armor": "bare",   "loco": "legs",  "organ": "gut",   "hue": 40 },
+  { "id": "s4", "name": "Morra",  "size": 2, "weapon": "nub",     "armor": "scales", "loco": "legs",  "organ": "gut",   "hue": 290 },
+  { "id": "s5", "name": "Squib",  "size": 2, "weapon": "stinger", "armor": "bare",   "loco": "crawl", "organ": "gut",   "hue": 10 },
+  { "id": "s6", "name": "Tumble", "size": 3, "weapon": "nub",     "armor": "bare",   "loco": "crawl", "organ": "heart", "hue": 90 }
+]

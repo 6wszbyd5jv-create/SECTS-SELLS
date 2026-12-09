@@ -1,0 +1,9 @@
+[
+  { "id": "beetle",    "name": "Beetle",        "weight": 5, "headL": 0.42, "headW": 0.5,  "thoraxL": 0.55, "thoraxW": 0.75, "abdN": 1, "abdL": 1.0, "abdW": 1.0,  "legPairs": 3, "legUpper": 0.7,  "legLower": 0.8,  "legThick": 0.1,  "legSplay": 0.35 },
+  { "id": "long",      "name": "Long Body",     "weight": 3, "headL": 0.4,  "headW": 0.42, "thoraxL": 0.5,  "thoraxW": 0.55, "abdN": 2, "abdL": 1.7, "abdW": 0.6,  "legPairs": 3, "legUpper": 0.6,  "legLower": 0.7,  "legThick": 0.09, "legSplay": 0.3 },
+  { "id": "centipede", "name": "Centipede",     "weight": 2, "headL": 0.35, "headW": 0.45, "thoraxL": 0.35, "thoraxW": 0.5,  "abdN": 6, "abdL": 2.4, "abdW": 0.5,  "legPairs": 7, "legUpper": 0.45, "legLower": 0.45, "legThick": 0.07, "legSplay": 0.2 },
+  { "id": "stilts",    "name": "Stilt Walker",  "weight": 2, "headL": 0.3,  "headW": 0.35, "thoraxL": 0.4,  "thoraxW": 0.45, "abdN": 1, "abdL": 0.65,"abdW": 0.6,  "legPairs": 4, "legUpper": 1.3,  "legLower": 1.6,  "legThick": 0.06, "legSplay": 0.45 },
+  { "id": "roly",      "name": "Roly-Poly",     "weight": 2, "headL": 0.32, "headW": 0.55, "thoraxL": 0.45, "thoraxW": 1.1,  "abdN": 3, "abdL": 0.9, "abdW": 1.15, "legPairs": 4, "legUpper": 0.4,  "legLower": 0.45, "legThick": 0.09, "legSplay": 0.25 },
+  { "id": "major",     "name": "Big-Headed Major", "weight": 2, "headL": 0.85, "headW": 1.15, "thoraxL": 0.45, "thoraxW": 0.55, "abdN": 1, "abdL": 0.7, "abdW": 0.75, "legPairs": 3, "legUpper": 0.75, "legLower": 0.85, "legThick": 0.12, "legSplay": 0.35 },
+  { "id": "honeypot",  "name": "Honeypot",      "weight": 1, "headL": 0.35, "headW": 0.4,  "thoraxL": 0.4,  "thoraxW": 0.45, "abdN": 1, "abdL": 1.5, "abdW": 1.55, "legPairs": 3, "legUpper": 0.65, "legLower": 0.7,  "legThick": 0.08, "legSplay": 0.4 }
+]

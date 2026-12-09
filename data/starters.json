@@ -1,0 +1,5 @@
+[
+  { "id": "tubby", "name": "Tubby", "species": "cockroach",   "hue": 20 },
+  { "id": "brick", "name": "Brick", "species": "antguard",    "hue": 2 },
+  { "id": "sprig", "name": "Sprig", "species": "grasshopper", "hue": 95 }
+]

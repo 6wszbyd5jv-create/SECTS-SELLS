@@ -1,0 +1,7 @@
+[
+  { "id": "rock",      "name": "Boulder",      "kind": "circle",  "minR": 30, "maxR": 52, "minLen": 0,  "maxLen": 0,   "color": "#7d7468", "weight": 4 },
+  { "id": "pebble",    "name": "Stone",        "kind": "circle",  "minR": 14, "maxR": 22, "minLen": 0,  "maxLen": 0,   "color": "#8e8577", "weight": 3 },
+  { "id": "coral",     "name": "Coral",        "kind": "circle",  "minR": 24, "maxR": 38, "minLen": 0,  "maxLen": 0,   "color": "#e0705f", "weight": 2 },
+  { "id": "log",       "name": "Driftwood",    "kind": "capsule", "minR": 13, "maxR": 17, "minLen": 90, "maxLen": 160, "color": "#8a6038", "weight": 3 },
+  { "id": "shellwall", "name": "Giant Shell",  "kind": "capsule", "minR": 11, "maxR": 13, "minLen": 55, "maxLen": 95,  "color": "#e9dcc0", "weight": 1 }
+]

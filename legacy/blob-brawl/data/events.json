@@ -1,0 +1,10 @@
+[
+  { "id": "wild",       "name": "Wild Blob",         "desc": "A stray blob with a rare trait wants to join you.",        "effect": "wild",      "slot": "any",    "value": 0, "target": "none", "weight": 4 },
+  { "id": "toxicpool",  "name": "Toxic Pool",        "desc": "Dunk a blob. One random trait mutates. Could go either way.", "effect": "mutate", "slot": "any",    "value": 0, "target": "pick", "weight": 3 },
+  { "id": "radvent",    "name": "Glowing Vent",      "desc": "A blob's weapon mutates, with a good chance of something rare.", "effect": "raremutate", "slot": "weapon", "value": 0, "target": "pick", "weight": 2 },
+  { "id": "mineralbed", "name": "Mineral Bed",       "desc": "A blob's hide hardens into something new.",                "effect": "raremutate", "slot": "armor",  "value": 0, "target": "pick", "weight": 2 },
+  { "id": "algaebloom", "name": "Algae Bloom",       "desc": "A blob feasts and grows one size bigger.",                 "effect": "grow",      "slot": "any",    "value": 1, "target": "pick", "weight": 2 },
+  { "id": "stretch",    "name": "Growth Spurt",      "desc": "A blob's body stretches: 2 more item spaces.",             "effect": "cells",     "slot": "any",    "value": 2, "target": "pick", "weight": 3 },
+  { "id": "shinies",    "name": "Shiny Pile",        "desc": "Find 6 gold for the shop.",                                "effect": "gold",      "slot": "any",    "value": 6, "target": "none", "weight": 3 },
+  { "id": "larder",     "name": "Hidden Larder",     "desc": "Bring 2 food home for breeding.",                          "effect": "food",      "slot": "any",    "value": 2, "target": "none", "weight": 2 }
+]

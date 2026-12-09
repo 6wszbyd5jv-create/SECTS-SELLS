@@ -1,0 +1,8 @@
+[
+  { "id": "nest",    "name": "Second Nest",  "desc": "Room for one more egg at a time.",                                  "cost": 6, "eggs": 1, "legLen": 0,    "legPairs": 0,    "headGrow": 0,    "spikes": 0,    "mutate": 0,    "draw": "nest" },
+  { "id": "grass",   "name": "Tall Grass",   "desc": "Hatchlings that climb it grow longer legs.",                         "cost": 5, "eggs": 0, "legLen": 0.12, "legPairs": 0,    "headGrow": 0,    "spikes": 0,    "mutate": 0,    "draw": "grass" },
+  { "id": "litter",  "name": "Leaf Litter",  "desc": "Burrowing hatchlings are likelier to grow an extra pair of legs.",   "cost": 5, "eggs": 0, "legLen": 0,    "legPairs": 0.3,  "headGrow": 0,    "spikes": 0,    "mutate": 0,    "draw": "litter" },
+  { "id": "antlers", "name": "Antler Pile",  "desc": "Hatchlings that gnaw on it grow bigger head weapons.",               "cost": 7, "eggs": 0, "legLen": 0,    "legPairs": 0,    "headGrow": 0.18, "spikes": 0,    "mutate": 0,    "draw": "antlers" },
+  { "id": "thorns",  "name": "Thorn Bush",   "desc": "Hatchlings grow spikes and tail weapons more often, and longer.",    "cost": 7, "eggs": 0, "legLen": 0,    "legPairs": 0,    "headGrow": 0,    "spikes": 0.35, "mutate": 0,    "draw": "thorns" },
+  { "id": "crystal", "name": "Odd Crystal",  "desc": "It hums at night. Eggs come out strange far more often.",            "cost": 9, "eggs": 0, "legLen": 0,    "legPairs": 0,    "headGrow": 0,    "spikes": 0,    "mutate": 0.2,  "draw": "crystal" }
+]
