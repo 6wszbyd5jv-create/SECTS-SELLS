@@ -2,6 +2,7 @@
 // and weapons that wobble on springs. Fights, the tank and portraits all use this.
 
 import { clamp, rnd } from "./rng.js";
+import { now } from "./shared.js";
 
 const TAU = Math.PI * 2;
 const angDiff = (a, b) => ((a - b + Math.PI * 3) % TAU) - Math.PI;
@@ -227,7 +228,7 @@ export class Creature {
       const a = this.legAttach(l), reach = this.legReach(l);
       if (this.flipped) {
         // on its back: legs kick at the air
-        const k = Math.sin(performance.now() / 70 + l.i * 1.7);
+        const k = Math.sin(now() / 70 + l.i * 1.7);
         const px = -a.dy * l.side, py = a.dx * l.side;
         l.fx = a.x + (px * 0.6 + a.dx * k * 0.5) * reach * 0.7; l.fy = a.y + (py * 0.6 + a.dy * k * 0.5) * reach * 0.7;
         l.planted = true; continue;

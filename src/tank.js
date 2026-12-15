@@ -6,7 +6,8 @@ import { DPR, H, S, W, btn, bugById, ctx, el, log, navBar, recordOf, statsHTML, 
 import { Creature, DT } from "./creature.js";
 import { D, ITEMS, T } from "./data.js";
 import { capacity, eggCap, ensureStart, growNeed, nurture, tankBonus } from "./days.js";
-import { brain, drawStone, sandCanvas } from "./fight.js";
+import { brain } from "./brain.js";
+import { drawStone, sandCanvas } from "./arenamap.js";
 import { describe } from "./morph.js";
 import { describeParts } from "./parts.js";
 import { rnd } from "./rng.js";

@@ -5,7 +5,7 @@ import { hurtOf, isPure, randomHybrid } from "./bug.js";
 import { S, btn, bugById, el } from "./core.js";
 import { D } from "./data.js";
 import { portrait } from "./drawbug.js";
-import { TEAM_COLORS } from "./fight.js";
+import { TEAM_COLORS } from "./arenamap.js";
 import { startFight } from "./fightui.js";
 import { save, writeSave } from "./save.js";
 import { busyToday } from "./tank.js";

@@ -6,7 +6,7 @@ import { S, btn, bugById, el, log, toast } from "./core.js";
 import { D } from "./data.js";
 import { capacity, eggCap, hatchTime, nurture, tankBonus } from "./days.js";
 import { portrait } from "./drawbug.js";
-import { TEAM_COLORS } from "./fight.js";
+import { TEAM_COLORS } from "./arenamap.js";
 import { startFight } from "./fightui.js";
 import { rint } from "./rng.js";
 import { save, writeSave } from "./save.js";

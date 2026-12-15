@@ -5,7 +5,8 @@ import { S, el, params, ui } from "./core.js";
 import { D } from "./data.js";
 import { newDay } from "./days.js";
 import { portrait } from "./drawbug.js";
-import { Fight, genArena } from "./fight.js";
+import { Fight } from "./fight.js";
+import { genArena } from "./arenamap.js";
 import { fromPreset, presetById } from "./morph.js";
 import { crickets } from "./races.js";
 import { chance, pick } from "./rng.js";
@@ -87,6 +88,24 @@ export function runSim() {
 
 // ---------------------------------------------------------------- dev tools run from boot
 export function runDevTool() {
+  if (params.has("replaytest")) {
+    // The same map, bugs and seed must give the same fight, every time (?replaytest=N fights).
+    const N = Number(params.get("replaytest")) || 5;
+    let same = 0;
+    for (let i = 0; i < N; i++) {
+      const bugs = [randomSpeciesBug(), randomSpeciesBug(), randomSpeciesBug()];
+      const map = genArena(1000 + i);
+      const seed = 5000 + i;
+      const run = () => {
+        const f = new Fight(map, JSON.parse(JSON.stringify(bugs)), { quiet: true, seed });
+        while (!f.over) f.step(1 / 120);
+        return JSON.stringify([f.t.toFixed(4), f.result]);
+      };
+      if (run() === run()) same++;
+    }
+    console.log(`[replaytest] ${same}/${N} fights replayed exactly`);
+    return true;
+  }
   if (params.has("sim")) { runSim(); return true; }
   if (params.has("traitsim")) { traitSim(); return true; }
   if (params.has("stompsim")) {

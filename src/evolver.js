@@ -3,7 +3,8 @@
 // parent the next 16. Only bred bugs are kept, so every pro is a hybrid.
 import { loadData } from "./data.js";
 import { breed, makeBug, randomSpeciesBug } from "./bug.js";
-import { Fight, genArena } from "./fight.js";
+import { Fight } from "./fight.js";
+import { genArena } from "./arenamap.js";
 
 let ready = loadData();
 

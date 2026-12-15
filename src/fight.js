@@ -1,434 +1,19 @@
-// 1v1 bug fights between walking, wobbling bodies: brains aim (badly), legs carry them,
-// and hits land on whichever body part the weapon actually touches.
-import { D } from "./data.js";
-import { rnd, rint, pick, seeded, clamp } from "./rng.js";
-import { maxHp, massOf, radiusOf, legSpeed, flipVulnOf, awarenessOf } from "./bug.js";
-import { Creature } from "./creature.js";
+// The Fight: bodies, hits, grabs, flips, sumo, races, hunts and stomps, stepped 120 times a second.
 import { sfx } from "./audio.js";
-
-const TAU = Math.PI * 2;
-export const TEAM_TINTS = ["rgba(30,90,170,0.3)", "rgba(170,40,30,0.3)", "rgba(40,150,60,0.3)", "rgba(190,140,20,0.32)", "rgba(140,60,180,0.3)", "rgba(30,160,160,0.3)"];
-export const TEAM_COLORS = ["#8ccfff", "#ff9a8a", "#9be39b", "#ffd66b", "#d4a6ff", "#7fe0d8"];
-const SHOW_HITBOXES = typeof location !== "undefined" && location.search.includes("hitboxes");
-const SHOW_WORDS = typeof location !== "undefined" && location.search.includes("words");
-const angDiff = (a, b) => ((a - b + Math.PI * 3) % TAU) - Math.PI;
-// ---------------------------------------------------------------- arena
-export function genArena(seed, W = D.config.arenaW, H = D.config.arenaH) {
-  const c = D.config, r = seeded(seed);
-  const obs = [];
-  const n = rint(0, 2, r) + Math.floor((W * H) / (190 * 190) / 2);
-  let tries = 0;
-  while (obs.length < n && tries++ < 200) {
-    const rad = rnd(10, 18, r);
-    const x = rnd(40, W - 40, r), y = rnd(80, H - 80, r);
-    if (obs.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + rad + 45)) continue;
-    const pts = Array.from({ length: 10 }, () => rnd(0.82, 1.08, r));
-    obs.push({ x, y, r: rad, pts, rot: rnd(0, TAU, r), kind: r() < 0.3 ? "twig" : "pebble" });
-  }
-  const deco = [];
-  for (let i = 0; i < 60; i++) deco.push({ x: rnd(0, W, r), y: rnd(0, H, r), r: rnd(1.5, 4.5, r), k: rint(0, 3, r), a: rnd(0, TAU, r) });
-  const leaves = [];
-  for (let i = 0; i < 6; i++) leaves.push({ x: rnd(0, W, r), y: rnd(0, H, r), a: rnd(0, TAU, r), s: rnd(14, 26, r) });
-  return { seed, W, H, obs, deco, leaves, bg: null };
-}
-
-export function sandCanvas(map, scale) {
-  const cv = document.createElement("canvas");
-  cv.width = Math.ceil(map.W * scale); cv.height = Math.ceil(map.H * scale);
-  const ctx = cv.getContext("2d");
-  ctx.scale(scale, scale);
-  const g = ctx.createRadialGradient(map.W / 2, map.H / 2, 20, map.W / 2, map.H / 2, Math.max(map.W, map.H) * 0.75);
-  g.addColorStop(0, "#dcc9a0"); g.addColorStop(1, "#c4ad80");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, map.W, map.H);
-  const cols = ["rgba(120,100,70,0.25)", "rgba(255,250,235,0.35)", "rgba(150,130,95,0.3)", "rgba(90,80,60,0.2)"];
-  for (const d of map.deco) { ctx.fillStyle = cols[d.k]; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * 0.7, d.a, 0, TAU); ctx.fill(); }
-  for (const l of map.leaves || []) {
-    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.a);
-    ctx.fillStyle = "rgba(130,110,60,0.35)";
-    ctx.beginPath(); ctx.ellipse(0, 0, l.s, l.s * 0.45, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = "rgba(90,70,40,0.35)"; ctx.beginPath(); ctx.moveTo(-l.s, 0); ctx.lineTo(l.s, 0); ctx.stroke();
-    ctx.restore();
-  }
-  return cv;
-}
-
-export function drawStone(ctx, o) {
-  ctx.save(); ctx.translate(o.x, o.y);
-  ctx.fillStyle = "rgba(50,35,15,0.25)";
-  ctx.beginPath(); ctx.ellipse(o.r * 0.15, o.r * 0.2, o.r * 1.05, o.r, 0, 0, TAU); ctx.fill();
-  if (o.kind === "twig") {
-    ctx.rotate(o.rot);
-    ctx.fillStyle = "#8a6038"; ctx.beginPath(); ctx.arc(0, 0, o.r, 0, TAU); ctx.fill();
-    ctx.strokeStyle = "rgba(60,35,15,0.6)"; ctx.lineWidth = 2;
-    for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.arc(0, 0, o.r * i / 4, 0, TAU); ctx.stroke(); }
-  } else {
-    const k = o.pts.length;
-    const gr = ctx.createRadialGradient(-o.r * 0.35, -o.r * 0.4, 2, 0, 0, o.r * 1.1);
-    gr.addColorStop(0, "#b3aa9b"); gr.addColorStop(1, "#7d7468");
-    ctx.fillStyle = gr; ctx.beginPath();
-    for (let i = 0; i <= k; i++) { const a = (i / k) * TAU + o.rot, rr = o.r * o.pts[i % k]; i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = "rgba(50,40,30,0.5)"; ctx.lineWidth = 2; ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// ---------------------------------------------------------------- brains
-// A brain picks where the bug wants to go. Bugs try, but they're clumsy: they aim late,
-// drift off line and overshoot.
-export function brain(c, dt, enemy, bounds, calm = 1) {
-  const g = c.g;
-  const ai = c.ai || (c.ai = { heading: c.heading(), t: 0, hopT: rnd(0.4, 1.2), dir: Math.random() < 0.5 ? 1 : -1, wingT: rnd(2, 4), err: 0, aim: c.heading() });
-  ai.t -= dt;
-  // clumsiness: a wandering aiming error
-  ai.err += rnd(-1, 1) * dt * 3; ai.err *= 1 - dt * 0.6; ai.err = clamp(ai.err, -0.9, 0.9);
-  const x = c.x, y = c.y;
-  const toE = enemy ? Math.atan2(enemy.y - y, enemy.x - x) : null;
-  const dE = enemy ? Math.hypot(enemy.x - x, enemy.y - y) : 1e9;
-  // a shadow overhead: run! (zigzaggers zigzag, leapers leap, everyone else just bolts)
-  if (enemy?.isShadow) {
-    let away = Math.atan2(y - enemy.y, x - enemy.x) + ai.err * 0.6;
-    // don't flee into a wall: near an edge, veer along it toward open ground
-    const m = c.R * 3, edge = x < bounds.x0 + m || x > bounds.x1 - m || y < bounds.y0 + m || y > bounds.y1 - m;
-    if (edge) away += angDiff(Math.atan2((bounds.y0 + bounds.y1) / 2 - y, (bounds.x0 + bounds.x1) / 2 - x), away) * 0.65;
-    if (g.escape === "zigzag") { ai.zz = (ai.zz || 0) - dt; if (ai.zz <= 0) { ai.zz = rnd(0.15, 0.3); ai.zig = -(ai.zig || 1); } away += ai.zig * 0.6; }
-    if (g.escape === "leapaway" || g.parts?.hindLegs === "jumper") { ai.pieceCd = (ai.pieceCd || 0) - dt; if (ai.pieceCd <= 0) { ai.pieceCd = rnd(1.3, 2.2); const sp = Math.max(70, D.config.speeds[g.speed]) * (g.parts?.hindLegs === "jumper" ? 1.3 + 0.5 * (g.hind || 1) : 0.9); c.impulse(Math.cos(away) * sp, Math.sin(away) * sp); c.leapT = 0.3; c.hop = 1; } }
-    c.dashing = true; ai.aim = away; c.intent = { ang: away, thr: calm };
-    return;
-  }
-  // reflexes: what it does when a foe gets close
-  ai.rxCd = (ai.rxCd || 0) - dt;
-  const rx = g.reflex || "calm";
-  if (rx !== "calm" && rx !== "kick" && enemy && !enemy.isGoal && !ai.rxT && ai.rxCd <= 0 && dE < c.R * 3.2 + (enemy.r || 0) * 2.2) {
-    ai.rxT = { thrash: 1.2, curl: 1.6, bolt: 0.9, rear: 1.3, turn: 1.8 }[rx]; ai.rxCd = ai.rxT + 2.5; c.curlUsed = false;
-    if (c.inFight && c.say) c.say({ thrash: "thrashes!", curl: "curls up", bolt: "bolts!", rear: "rears up" }[rx]);
-  }
-  c.thrash = c.curled = c.bolting = c.braced = false;
-  if (ai.rxT > 0) {
-    ai.rxT = Math.max(0, ai.rxT - dt);
-    if (ai.rxT === 0) ai.rxT = 0;
-    const h = c.heading();
-    if (rx === "thrash") {
-      c.thrash = true;
-      ai.flail = (ai.flail || 0) - dt;
-      if (ai.flail <= 0) { ai.flail = rnd(0.12, 0.25); ai.flailDir = Math.random() < 0.5 ? -1 : 1; }
-      c.wOm += rnd(-40, 40);
-      c.intent = { ang: h + ai.flailDir * 1.6, thr: 0.5 };
-    } else if (rx === "curl") {
-      c.curled = true; c.intent = { ang: h, thr: 0 };
-    } else if (rx === "turn") {
-      // swing the rear toward the foe, so stingers and sprays face it
-      c.intent = { ang: toE + Math.PI, thr: 0.12 };
-    } else if (rx === "bolt") {
-      c.bolting = true; c.intent = { ang: toE + Math.PI + ai.err * 0.5, thr: 1 };
-    } else {
-      c.braced = true; c.wOm *= 0.7; c.wTh *= 0.9;
-      c.intent = { ang: toE, thr: 0 };
-    }
-    ai.aim = c.intent.ang;
-    c.hop = Math.max(0, (c.hop || 0) - dt * 3);
-    return;
-  }
-  let ang = c.heading(), thr = 1;
-  // aggression: how hard it pulls toward the enemy (mild drifts that way, savage beelines)
-  let aggro = enemy ? (enemy.isGoal ? 0.7 : D.config.aggressionPull[g.aggression || 1]) : 0;
-  if (enemy?.isPrey && !c.isPrey) aggro = Math.max(aggro, 0.6);  // a cricket in sight: even a mild bug goes for it
-  // a foe that is down (flipped, webbed, stunned or held) draws a bug in, if it has any fight in it at all
-  if (enemy && (enemy.flipped || enemy.webT > 0 || enemy.stunT > 0 || enemy.heldBy) && aggro > 0.1) aggro = Math.min(1, aggro + 0.35);
-  const lean = (a, k = aggro) => (enemy ? a + angDiff(toE, a) * k : a);
-  // Behavior pieces: when a foe is sensed, a mild bug uses its Escape and a pushier one its Approach (if it has one);
-  // otherwise it just wanders its own way (its movement style). Each piece is inherited on its own.
-  const foe = enemy && !enemy.isGoal ? enemy : null;
-  let piece = null;
-  ai.escT = (ai.escT || 0) - dt; ai.pieceCd = (ai.pieceCd || 0) - dt;
-  if (foe) {
-    const close = dE < c.R * 4.5 + (foe.r || 0);
-    if (g.escape && g.escape !== "noescape" && aggro < 0.3 && (close || ai.escT > 0)) piece = "escape";
-    else if (g.approach && g.approach !== "noapproach" && aggro >= 0.3) piece = "approach";
-  }
-  if (piece === "escape") {
-    if (ai.escT <= 0) ai.escT = rnd(0.8, 1.5);   // once it starts running, it keeps going a moment
-    const away = toE + Math.PI;
-    switch (g.escape) {
-      case "runaway": ang = away + ai.err * 0.4; thr = 1; c.dashing = true; break;
-      case "zigzag": ai.zz = (ai.zz || 0) - dt; if (ai.zz <= 0) { ai.zz = rnd(0.18, 0.32); ai.zig = -(ai.zig || 1); } ang = away + ai.zig * 0.8; thr = 1; c.dashing = true; break;
-      case "freeze": ang = c.heading(); thr = 0; c.dashing = false; ai.escT = Math.min(ai.escT, 0.3); break;
-      case "leapaway":
-        ang = away; thr = 0.4;
-        if (ai.pieceCd <= 0 && !c.flipped) {
-          ai.pieceCd = rnd(1.2, 2);
-          const sp = Math.max(70, D.config.speeds[g.speed]) * (g.parts?.hindLegs === "jumper" ? 1.3 + 0.5 * (g.hind || 1) : 0.9) * calm;
-          const a = away + rnd(-0.6, 0.6);
-          c.impulse(Math.cos(a) * sp, Math.sin(a) * sp); c.leapT = 0.3; c.hop = 1;
-          if (c.inFight) sfx("hop", 0.12);
-        }
-        break;
-    }
-  } else if (piece === "approach") {
-    const gap = dE - (foe.r || 0) - c.R;
-    c.dashing = false;
-    switch (g.approach) {
-      case "beeline": ang = toE; thr = 1; break;
-      case "sprint":
-        ai.runT = (ai.runT ?? 0.4) - dt;
-        if (ai.runT <= 0) { ai.running = !ai.running; ai.runT = ai.running ? rnd(0.4, 0.8) : rnd(0.12, 0.3); if (ai.running) ai.heading = toE + rnd(-0.3, 0.3); }
-        ang = ai.heading; thr = ai.running ? 1 : 0.05; c.dashing = ai.running;
-        break;
-      case "stalk": {
-        // creep, freezing while watched or while the prey moves; pounce when close and lined up
-        if (ai.rearArmed === undefined) { const P = g.parts, tf = P?.segs[P.segs.length - 1]?.feat; ai.rearArmed = ["jaws", "none", "plate", "sprayer"].includes(P?.head.kind) && P?.arms === "none" && ["stinger", "forceps", "bombardier", "acid", "spikes"].includes(tf); }
-        const face = ai.rearArmed ? toE + Math.PI : toE;
-        const watched = foe.heading && Math.abs(angDiff(foe.heading(), toE + Math.PI)) < 0.7;
-        const ev = foe.vel ? foe.vel() : { x: 0, y: 0 }, moving = Math.hypot(ev.x, ev.y) > 25;
-        if (gap < c.R * 2.4 && ai.pieceCd <= 0 && Math.abs(angDiff(face, c.heading())) < 0.5) {
-          ai.pieceCd = rnd(1.4, 2.2);
-          const sp = Math.max(90, D.config.speeds[g.speed]) * 3 * calm;
-          c.impulse(Math.cos(toE) * sp, Math.sin(toE) * sp); c.lungeT = 0.35;
-          if (c.inFight) sfx("hop", 0.15);
-        }
-        ang = face + (watched || moving ? Math.sin(performance.now() / 260 + c.R) * 0.25 : 0);
-        thr = ai.pieceCd > 1 ? 0.05 : watched || moving ? 0.02 : 0.32;
-        break;
-      }
-      case "rush":
-        ai.rushT = (ai.rushT || 0) - dt; ai.backT = (ai.backT || 0) - dt;
-        if (gap < c.R * 5 && ai.rushT <= -1.2 && ai.backT <= 0) ai.rushT = rnd(0.45, 0.7);
-        if (ai.rushT > 0) { ang = toE; thr = 1; c.dashing = true; if (ai.rushT < dt * 2) ai.backT = rnd(0.8, 1.4); }
-        else if (ai.backT > 0) { ang = toE + Math.PI; thr = 0.35; }
-        else { ang = toE; thr = 0.02; }
-        break;
-      case "circle":
-        // orbit at a distance, then dive straight in
-        ai.diveT = (ai.diveT || 0) - dt;
-        if (ai.diveT <= -rnd(1.5, 2.5) && gap < c.R * 7) ai.diveT = rnd(0.4, 0.6);
-        if (ai.diveT > 0) { ang = toE; thr = 1; c.dashing = true; }
-        else { ang = toE + (ai.dir || 1) * (gap > c.R * 4 ? 1.1 : 1.6); thr = 0.8; }
-        break;
-    }
-  }  if (!piece && ai.lastPiece && g.move !== "darter") c.dashing = false;  // done chasing or fleeing: back to its normal pace
-  ai.lastPiece = piece;
-  if (!piece) switch (g.move) {
-    case "scuttle":
-      if (ai.t <= 0) {
-        ai.t = rnd(0.4, 1.1);
-        ai.heading = lean(ai.heading + rnd(-2, 2));
-        ai.s = Math.random() < 0.15 * (1 - aggro) ? 0.1 : rnd(0.5, 1);
-      }
-      ang = ai.heading; thr = ai.s ?? 1;
-      break;
-    case "bouncer": {
-      if (ai.t <= 0) { ai.t = rnd(1.5, 3); ai.heading += rnd(-0.15, 0.15); if (Math.random() < 0.35) ai.sniffT = rnd(0.25, 0.6); }
-      // now and then an ant stops to sweep its antennae, then carries on
-      if (ai.sniffT > 0) { ai.sniffT -= dt; thr = 0.03; }
-      // its straight line bends toward the enemy as fast as its temper allows
-      if (enemy) ai.heading += angDiff(toE, ai.heading) * Math.max(0.25, aggro) * dt * 2;
-      const H = c.nodes[0], m = c.R * 1.2;
-      if ((H.x < bounds.x0 + m && Math.cos(ai.heading) < 0) || (H.x > bounds.x1 - m && Math.cos(ai.heading) > 0)) ai.heading = Math.PI - ai.heading;
-      if ((H.y < bounds.y0 + m && Math.sin(ai.heading) < 0) || (H.y > bounds.y1 - m && Math.sin(ai.heading) > 0)) ai.heading = -ai.heading;
-      ang = ai.heading;
-      break;
-    }
-    case "hopper":
-      thr = 0.25;
-      ang = lean(ai.heading);
-      ai.hopT -= dt;
-      if (ai.hopT <= 0 && !c.flipped) {
-        ai.hopT = rnd(0.7, 1.4);
-        // aims its jump at the enemy as hard as its temper says, but jumps full strength: it often sails right past
-        const a = lean(rnd(0, TAU)) + rnd(-0.3, 0.3);
-        const sp = D.config.speeds[g.speed] * (0.8 + 0.35 * (g.hind || 1));
-        c.impulse(Math.cos(a) * sp, Math.sin(a) * sp);
-        ai.heading = a; c.hop = 1; c.leapT = 0.3;
-        if (c.inFight) sfx("hop", 0.12);
-      }
-      break;
-    case "chaser": {
-      // a hunter runs in sprints and stops to re-aim, like a tiger beetle (they go nearly blind at full speed)
-      ai.runT = (ai.runT ?? rnd(0.3, 0.7)) - dt;
-      if (ai.runT <= 0) { ai.running = !ai.running; ai.runT = ai.running ? rnd(0.4, 0.8) : rnd(0.12, 0.3); if (ai.running) ai.heading = lean(ai.heading + rnd(-0.8, 0.8), Math.min(1, aggro + 0.35)); }
-      ang = ai.heading; thr = ai.running ? 1 : 0.05; c.dashing = ai.running && !!enemy && !enemy.isGoal;
-      break;
-    }
-    case "stalker": {
-      // creeps toward prey, freezing whenever it turns this way; sways while frozen; pounces when close.
-      // A bug whose only weapon is on its rear stalks the same way, then turns and backs into its prey.
-      ai.pounceCd = (ai.pounceCd || 0) - dt;
-      if (ai.rearArmed === undefined) { const P = g.parts, tf = P?.segs[P.segs.length - 1]?.feat; ai.rearArmed = ["jaws", "none", "plate", "sprayer"].includes(P?.head.kind) && P?.arms === "none" && ["stinger", "forceps", "bombardier", "acid", "spikes"].includes(tf); }
-      if (enemy && !enemy.isGoal) {
-        const face = ai.rearArmed ? toE + Math.PI : toE;
-        const eh = enemy.heading ? enemy.heading() : 0, watched = Math.abs(angDiff(eh, toE + Math.PI)) < 0.7;
-        const ev = enemy.vel ? enemy.vel() : { x: 0, y: 0 }, moving = Math.hypot(ev.x, ev.y) > 25;
-        const gap = dE - (enemy.r || 0) - c.R;
-        if (gap < c.R * 2.4 && ai.pounceCd <= 0 && Math.abs(angDiff(face, c.heading())) < 0.5) {
-          // pounce: a burst straight at the prey (and the arms shoot out, if it has grabbing arms)
-          ai.pounceCd = rnd(1.4, 2.2);
-          const sp = Math.max(90, D.config.speeds[g.speed]) * 3 * calm;
-          c.impulse(Math.cos(toE) * sp, Math.sin(toE) * sp); c.lungeT = 0.35;
-          if (c.inFight) sfx("hop", 0.15);
-        }
-        ang = face + (watched || moving ? Math.sin(performance.now() / 260 + c.R) * 0.25 : 0);
-        thr = ai.pounceCd > 1 ? 0.05 : watched || moving ? 0.02 : 0.32;
-      } else {
-        if (ai.t <= 0) { ai.t = rnd(1.2, 2.5); ai.heading += rnd(-1, 1); ai.creep = Math.random() < 0.5; }
-        ang = ai.heading; thr = ai.creep ? 0.3 : 0.02;
-      }
-      break;
-    }
-    case "scurrier": {
-      // bursts and stops, preferring the walls; zigzags away when something comes close
-      ai.runT = (ai.runT ?? rnd(0.2, 0.6)) - dt; ai.zig ||= 1;
-      const threat = enemy && !enemy.isGoal && dE < 95;
-      if (ai.runT <= 0) { ai.running = threat || !ai.running; ai.runT = ai.running ? rnd(0.35, 1.1) : rnd(0.25, 0.9); ai.zig = (ai.zig || 1) * -1; }
-      if (threat) { ang = toE + Math.PI + ai.zig * 0.7; ai.running = true; }
-      else {
-        const dl = x - bounds.x0, dr = bounds.x1 - x, dtp = y - bounds.y0, db = bounds.y1 - y, m = Math.min(dl, dr, dtp, db);
-        let nx = 0, ny = 0;
-        if (m === dl) nx = -1; else if (m === dr) nx = 1; else if (m === dtp) ny = -1; else ny = 1;
-        if (ai.t <= 0) { ai.t = rnd(2, 5); if (Math.random() < 0.5) ai.dir *= -1; }
-        ang = m > c.R * 3 ? lean(Math.atan2(ny, nx) + rnd(-0.3, 0.3), aggro) : Math.atan2(nx * ai.dir, -ny * ai.dir);
-        ai.hugging = m < c.R * 3;
-      }
-      thr = ai.running ? 1 : 0.02; c.dashing = ai.running;
-      break;
-    }
-    case "ambusher": {
-      // sits and waits; rushes prey that wanders close; then backs off and waits again
-      ai.rushT = (ai.rushT || 0) - dt; ai.backT = (ai.backT || 0) - dt;
-      if (enemy && !enemy.isGoal && dE < c.R * 6 + (enemy.r || 0) && ai.rushT <= -1.2 && ai.backT <= 0) { ai.rushT = rnd(0.45, 0.7); }
-      if (ai.rushT > 0) { ang = toE; thr = 1; c.dashing = true; if (ai.rushT < dt * 2) ai.backT = rnd(0.8, 1.4); }
-      else if (ai.backT > 0 && enemy) { ang = toE + Math.PI; thr = 0.35; c.dashing = false; }
-      else {
-        c.dashing = false;
-        if (ai.t <= 0) { ai.t = rnd(2.5, 5); ai.heading += rnd(-1.4, 1.4); ai.creep = Math.random() < 0.3; }
-        ang = enemy && !enemy.isGoal ? toE : ai.heading; thr = enemy?.isGoal ? 0.6 : ai.creep ? 0.4 : 0.02;
-      }
-      break;
-    }
-    case "hider":
-      // runs in short bursts when a foe gets close, then goes back to wandering for a while
-      ai.fleeCd = (ai.fleeCd || 0) - dt;
-      if (enemy && !enemy.isGoal && dE < 130 && ai.fleeCd <= 0 && !(ai.fleeT > 0)) { ai.fleeT = rnd(1, 1.6); ai.fleeCd = ai.fleeT + rnd(2.5, 4); }
-      if (ai.fleeT > 0 && enemy) {
-        ai.fleeT -= dt;
-        ang = lean(toE + Math.PI + ai.dir * 0.3, aggro * 0.5);
-      } else {
-        ai.fleeT = 0;
-        if (ai.t <= 0) { ai.t = rnd(0.8, 1.6); ai.heading += rnd(-1.5, 1.5); }
-        ang = lean(ai.heading, aggro * 0.6); thr = 0.5;
-      }
-      break;
-    case "darter":
-      // sits, then dashes; an aggressive darter dashes at its foe
-      ai.dartT = (ai.dartT ?? rnd(0.3, 1)) - dt;
-      if (ai.dartT <= 0) {
-        if (c.dashing) { c.dashing = false; ai.dartT = rnd(0.6, 1.5); }
-        else { c.dashing = true; ai.dartT = rnd(0.3, 0.5); ai.heading = lean(rnd(0, TAU)) + rnd(-0.25, 0.25); }
-      }
-      ang = c.dashing ? ai.heading : enemy ? lean(c.heading(), aggro * 0.5) : c.heading();
-      thr = c.dashing ? 1 : 0.04;
-      break;
-    case "lurker":
-      // holds still and watches; turns to face anything close, and creeps now and then
-      if (ai.t <= 0) { ai.t = rnd(1, 2.5); ai.creep = Math.random() < 0.3; ai.heading += rnd(-1, 1); }
-      // a foe in sight gets stalked: it creeps toward it, then the arms do the rest
-      ang = enemy && dE < 170 ? toE : ai.heading;
-      thr = enemy && dE < 170 ? 0.3 + aggro * 0.3 : ai.creep ? 0.35 : 0.03;
-      break;
-    case "flyer":
-      // short wavering flights, then a rest on the ground; a fierce flyer flies at its foe
-      ai.flyT = (ai.flyT ?? rnd(0.3, 1)) - dt;
-      if (ai.flyT <= 0) { c.flying = !c.flying; ai.flyT = c.flying ? rnd(0.7, 1.5) : rnd(0.5, 1.3); if (c.flying) ai.heading = lean(ai.heading + rnd(-1.5, 1.5)); }
-      ang = (c.flying ? lean(ai.heading, aggro * 0.8) : ai.heading) + Math.sin(performance.now() / 180 + c.R) * 0.6;
-      thr = c.flying ? 1 : 0.1;
-      if (c.flying) c.hop = 1;
-      break;
-    case "crawler":
-      // drags itself along in long, lazy curves
-      if (ai.t <= 0) { ai.t = rnd(2, 4); ai.turnRate = rnd(-0.4, 0.4); }
-      ai.heading += (ai.turnRate || 0) * dt;
-      ang = lean(ai.heading, aggro * 0.3); thr = 0.45 + 0.4 * Math.max(0, Math.sin(performance.now() / 420 + c.R));  // crawls in surges
-      break;
-    case "hugger": {
-      const dl = x - bounds.x0, dr = bounds.x1 - x, dt_ = y - bounds.y0, db = bounds.y1 - y;
-      const m = Math.min(dl, dr, dt_, db);
-      if (ai.t <= 0) { ai.t = rnd(4, 8); if (Math.random() < 0.5) ai.dir *= -1; }
-      let nx = 0, ny = 0;
-      if (m === dl) nx = -1; else if (m === dr) nx = 1; else if (m === dt_) ny = -1; else ny = 1;
-      const along = Math.atan2(nx * ai.dir, -ny * ai.dir);
-      ang = m > c.R * 2 ? Math.atan2(ny, nx) : along;
-      ai.hugging = true;
-      // an aggressive wall crawler leaves the wall to go after a foe that comes near
-      if (enemy && dE < 70 + aggro * 90 && aggro > 0.3) { ang = lean(ang, Math.min(1, aggro + 0.2)); ai.hugging = false; }
-      break;
-    }
-  }
-  // pauses: now and then a bug just stops for a moment, unless it's hunting a foe up close or the style already stops
-  ai.pauseCd = (ai.pauseCd ?? rnd(1, 5)) - dt;
-  if (ai.pauseT > 0) { ai.pauseT -= dt; thr = 0.02; }
-  else if (ai.pauseCd <= 0) {
-    ai.pauseCd = rnd(3, 7);
-    const hunting = !!piece || (enemy && !enemy.isGoal && dE < 120 && aggro > 0.4);
-    if (!hunting && !["hopper", "darter", "flyer", "lurker", "stalker", "scurrier", "ambusher", "chaser"].includes(g.move)) ai.pauseT = enemy?.isGoal ? rnd(0.3, 0.8) : rnd(0.6, 2);
-  }
-  // a long body with no foe in sense winds about in slow curves and coils
-  if (c.serpent && !enemy) {
-    if (ai.t <= 0) { ai.t = rnd(1.5, 3.5); ai.coil = rnd(-1.3, 1.3); }
-    ai.heading += (ai.coil || 0) * dt; ang = ai.heading; thr = Math.max(thr, 0.6);
-  }
-  // look ahead: steer off walls and stones instead of ploughing into them
-  if (!ai.hugging && g.move !== "bouncer") {
-    const H = c.nodes[0], look = c.R * 2.6, m = c.R * 1.4;
-    const px = H.x + Math.cos(ang) * look, py = H.y + Math.sin(ang) * look;
-    let block = px < bounds.x0 + m || px > bounds.x1 - m || py < bounds.y0 + m || py > bounds.y1 - m;
-    if (!block && c.ring && Math.hypot(px - c.ring.x, py - c.ring.y) > c.ring.r - m * 0.6) block = true;
-    if (!block && c.obs) for (const o of c.obs) if (Math.hypot(px - o.x, py - o.y) < o.r + c.R * 0.8) { block = true; break; }
-    if (block) {
-      const cx = c.ring ? c.ring.x : (bounds.x0 + bounds.x1) / 2, cy = c.ring ? c.ring.y : (bounds.y0 + bounds.y1) / 2;
-      ang += angDiff(Math.atan2(cy - y, cx - x), ang) * 0.7;
-      thr *= 0.45;
-      if (g.move === "scuttle" || g.move === "hider") ai.heading = ang;
-    }
-  }
-  ai.hugging = false;
-  // stuck: pushing hard but going nowhere for a while, so pick a new way out
-  const v = c.vel();
-  if (thr > 0.5 && Math.hypot(v.x, v.y) < 12) ai.stuck = (ai.stuck || 0) + dt; else ai.stuck = 0;
-  if (ai.stuck > 0.8) { ai.stuck = 0; ai.heading = enemy?.isGoal ? toE + (Math.random() < 0.5 ? -1 : 1) * rnd(0.9, 1.5) : c.heading() + Math.PI + rnd(-0.8, 0.8); ai.aim = ai.heading; ai.err = 0; }
-  if (ai.stuck > 0.4) { ang = c.heading() + Math.PI * 0.6 * ai.dir; thr = 0.6; }
-  if (enemy && aggro > 0.4 && Math.abs(angDiff(toE, c.heading())) < 0.6) thr = Math.max(thr, 0.6 + aggro * 0.4);
-  // the aim drifts; a hunting bug gets the general idea but rarely lines up cleanly
-  ai.aim += angDiff(ang + ai.err, ai.aim) * Math.min(1, dt * 4);
-  // never let a bad number through: a broken heading would teleport the bug (and anything it bumps) to nowhere
-  if (!isFinite(ai.aim)) ai.aim = c.heading();
-  if (!isFinite(ai.heading)) ai.heading = c.heading();
-  c.intent = { ang: ai.aim, thr: isFinite(thr) ? thr * calm : 0 };
-  // jumping legs: every few seconds, a darting leap the way the bug is trying to go
-  if (g.parts?.hindLegs === "jumper" && g.move !== "hopper" && !c.flipped) {
-    ai.leapCd = (ai.leapCd ?? rnd(0.8, 2.5)) - dt;
-    if (ai.leapCd <= 0 && c.intent.thr > 0.15) {
-      ai.leapCd = rnd(2, 3.8);
-      const a = c.intent.ang + rnd(-0.2, 0.2), sp = Math.max(60, D.config.speeds[g.speed]) * (1.3 + 0.5 * (g.hind || 1));
-      c.impulse(Math.cos(a) * sp, Math.sin(a) * sp); c.leapT = 0.36; c.hop = 1;
-      if (c.inFight) sfx("hop", 0.12);
-    }
-  }
-  // wings: a flutter now and then on top of everything else
-  if (g.parts && g.parts.segs[0]?.feat === "wings") {
-    ai.wingT -= dt;
-    if (ai.wingT <= 0 && !c.flipped) {
-      ai.wingT = rnd(2.5, 4.5);
-      // flutter away from a nearby foe, or at it if the bug is spoiling for a fight
-      const a = enemy && dE < 140 ? (aggro > 0.4 ? toE : toE + Math.PI) + rnd(-0.5, 0.5) : rnd(0, TAU), sp = Math.max(D.config.speeds[g.speed], 60) * 2.4;
-      c.impulse(Math.cos(a) * sp, Math.sin(a) * sp); c.hop = 1;
-    }
-  }
-  c.hop = Math.max(0, (c.hop || 0) - dt * 3);
-}
+import { brain } from "./brain.js";
+import { awarenessOf, flipVulnOf, legSpeed, massOf, maxHp, radiusOf } from "./bug.js";
+import { Creature } from "./creature.js";
+import { D } from "./data.js";
+import { SHOW_WORDS } from "./fightdraw.js";
+import { clamp, pick, random, rint, rnd, seeded, setRandom } from "./rng.js";
+import { TAU, angDiff, setClock } from "./shared.js";
 
 // ---------------------------------------------------------------- fight
-let uid = 0;
-const PREY = 99;  // the team number crickets are on in a hunt
-function makeBodies(bug, team, x, y, facing) {
+export let uid = 0;
+
+export const PREY = 99;
+  // the team number crickets are on in a hunt
+export function makeBodies(bug, team, x, y, facing) {
   const g = bug.genes;
   const R = radiusOf(g);
   const c = new Creature(bug, x, y, facing, R);
@@ -441,9 +26,19 @@ function makeBodies(bug, team, x, y, facing) {
   });
   return [c];
 }
+
 export class Fight {
   // bugs: one bug per team (two for a duel, four for a free-for-all, many for the sandbox)
+  // Every random choice in a fight comes from this fight's own seeded generator, so a fight can be replayed
+  // exactly: pass the same map, bugs and opts.seed. The seed used is kept in this.seed.
   constructor(map, bugs, opts = {}) {
+    this.seed = (opts.seed ?? Math.floor(random() * 4294967296)) >>> 0;
+    this.rand = seeded(this.seed);
+    const prev = setRandom(this.rand);
+    try { this.init(map, bugs, opts); } finally { setRandom(prev); }
+  }
+
+  init(map, bugs, opts) {
     this.map = map;
     const n = bugs.length, W = map.W, H = map.H;
     // sumo: a ring in the middle of the sand; first one out (or pinned) loses, and every weapon is foam-padded
@@ -599,7 +194,7 @@ export class Fight {
         spark("#cfe8ff", 4); sfx("slam", 0.1);
         return;
       }
-      if ((pa.lift || pa.stag) && !b.flipped && Math.random() < 0.5 * flipVulnOf(b.g) * (b.braced ? 0.5 : 1)) this.flip(b, a);
+      if ((pa.lift || pa.stag) && !b.flipped && random() < 0.5 * flipVulnOf(b.g) * (b.braced ? 0.5 : 1)) this.flip(b, a);
       knock(pa.spike ? 110 : pa.lift || pa.stag || pa.horn ? 190 : 150);
       spark("#fff6d8", 3);
       return;
@@ -608,7 +203,7 @@ export class Fight {
     if (pa.lift) {
       // ...and gores one that is already on its back
       if (b.flipped) { this.kill(b, a); return; }
-      if (zone !== "leg" && !b.flipped && Math.random() < clamp(0.55 * Math.sqrt(a.m / b.m), 0.2, 0.9) * flipVulnOf(b.g) * (b.braced ? 0.5 : 1)) { this.flip(b, a); knock(60); }
+      if (zone !== "leg" && !b.flipped && random() < clamp(0.55 * Math.sqrt(a.m / b.m), 0.2, 0.9) * flipVulnOf(b.g) * (b.braced ? 0.5 : 1)) { this.flip(b, a); knock(60); }
       else knock(150);
       spark("#e8d8b0", 4);
       return;
@@ -617,7 +212,7 @@ export class Fight {
     if (pa.snap) {
       if ((a.snapCd || 0) > 0) { knock(30); return; }
       a.snapCd = 3.5; sfx("bigHit");
-      if (Math.random() < 0.2) { knock(220); spark("#fff6d8", 5); return; }
+      if (random() < 0.2) { knock(220); spark("#fff6d8", 5); return; }
       pa = { ...pa, crush: true };
     }
     // mantis arms and pincers snatch rather than strike
@@ -627,11 +222,11 @@ export class Fight {
         a.holding = b; b.heldBy = a; b.holdT = 0; b.squirmT = 0.45; b.reel = 0; b.grip = pa.grip;
         // a fumbled catch only gets a leg (mantis claws fumble more than pincers)
         if (pa.grip === "forceps") { b.holdType = "rear"; b.holdMax = this.downTime(b, a, 1.5); b.pinchT = 0.8; sfx("bigHit"); return; }
-        const fumble = zone === "leg" || Math.random() < (pa.grip === "mantis" ? 0.2 : 0.15);
+        const fumble = zone === "leg" || random() < (pa.grip === "mantis" ? 0.2 : 0.15);
         const alive = b.legs.filter((l) => l.alive);
         if (fumble && alive.length) {
           b.holdType = "leg"; b.heldLeg = zone === "leg" ? pb.leg : pick(alive).i;
-          if (pa.grip === "mantis" && Math.random() < 0.3) this.severLeg(b, b.heldLeg);
+          if (pa.grip === "mantis" && random() < 0.3) this.severLeg(b, b.heldLeg);
         } else b.holdType = "body";
         sfx("bigHit");
       } else knock(40);
@@ -645,7 +240,7 @@ export class Fight {
     if (pb.seg === -1 && b.g.parts.head.kind === "plate" && !b.flipped && Math.abs(angDiff(Math.atan2(-ny, -nx), b.heading())) < 1.1 && !pa.crush) {
       this.text(pb.x, pb.y - 10, "glanced off", "#cfe8ff"); spark("#cfe8ff"); sfx("slam", 0.1);
       a.impulse(-nx * 260 / Math.sqrt(a.m), -ny * 260 / Math.sqrt(a.m));
-      if (!a.flipped && Math.random() < 0.3 * flipVulnOf(a.g)) this.flip(a, b);
+      if (!a.flipped && random() < 0.3 * flipVulnOf(a.g)) this.flip(a, b);
       return;
     }
     // a curled-up bug shrugs off one blow each time it curls
@@ -685,11 +280,16 @@ export class Fight {
     for (let k = 0; k < 8; k++) { const an = rnd(0, TAU), s = rnd(80, 180); this.parts.push({ x: py.x, y: py.y, vx: Math.cos(an) * s, vy: Math.sin(an) * s, life: 0.25, t: 0, r: rnd(1, 2.2), col: "#fff2a8" }); }
     this.text(py.x, py.y - 12, "clash!", "#fff2a8");
     sfx("slam", 0.15);
-    const pry = (s, o, part) => { if ((part.stag || part.lift) &&!o.flipped && Math.random() < 0.55 * (o.curled ? 0.4 : 1) * (o.braced ? 0.5 : 1) * flipVulnOf(o.g)) this.flip(o, s); };
+    const pry = (s, o, part) => { if ((part.stag || part.lift) &&!o.flipped && random() < 0.55 * (o.curled ? 0.4 : 1) * (o.braced ? 0.5 : 1) * flipVulnOf(o.g)) this.flip(o, s); };
     pry(x, y, px); pry(y, x, py);
   }
 
   step(dt) {
+    const prev = setRandom(this.rand), prevClock = setClock(this.t * 1000);
+    try { this.stepInner(dt); } finally { setRandom(prev); setClock(prevClock); }
+  }
+
+  stepInner(dt) {
     const c = D.config;
     if (this.over) {
       // the fight is decided: survivors just wander about for a moment
@@ -855,7 +455,7 @@ export class Fight {
         l.kickT = 0.18; l.kx = best.x; l.ky = best.y; l.kickCd = 1.6;
         const ka = Math.atan2(best.y - at.y, best.x - at.x), f = (110 + 120 * (b.g.hind || 1)) * (kicker ? 1.4 : 0.7) / Math.sqrt(enemy.m);
         enemy.impulse(Math.cos(ka) * f, Math.sin(ka) * f);
-        if (!enemy.flipped && Math.random() < (kicker ? 0.14 : 0.05) * ((b.g.hind || 1) - 0.5) * flipVulnOf(enemy.g)) this.flip(enemy, b);
+        if (!enemy.flipped && random() < (kicker ? 0.14 : 0.05) * ((b.g.hind || 1) - 0.5) * flipVulnOf(enemy.g)) this.flip(enemy, b);
         this.contact = true;
         sfx("slam", 0.12);
       }
@@ -897,11 +497,11 @@ export class Fight {
       if (b.pinchT <= 0) {
         b.pinchT = 0.9;
         const alive = b.legs.filter((l) => l.alive);
-        const r = Math.random();
+        const r = random();
         if (r < 0.15) { this.contact = true; this.first(a.team); this.kill(b, a); a.holding = null; return; }
         if (alive.length && r < 0.5) this.severLeg(b, pick(alive).i, "pinched off!");
       }
-      if (b.holdT > b.holdMax || Math.random() < dt * 0.15 * (1 + b.g.strength - a.g.strength)) this.release(b);
+      if (b.holdT > b.holdMax || random() < dt * 0.15 * (1 + b.g.strength - a.g.strength)) this.release(b);
       return;
     }
     const body = b.holdType === "body";
@@ -919,8 +519,8 @@ export class Fight {
       b.wOm += rnd(-10, 10);
       const pull = 0.07 * (b.g.strength - a.g.strength) + 0.08 * (b.g.size - a.g.size) + (b.thrash ? 0.15 : 0);
       const base = body ? (b.grip === "pincers" ? 0.07 : 0.13) : (b.grip === "pincers" ? 0.2 : 0.32);
-      if (Math.random() < base + pull) {
-        if (!body && Math.random() < 0.55) this.severLeg(b, b.heldLeg);
+      if (random() < base + pull) {
+        if (!body && random() < 0.55) this.severLeg(b, b.heldLeg);
         this.release(b); return;
       }
     }
@@ -929,10 +529,10 @@ export class Fight {
     if (tailF?.feat === "scorpion" && tailF.tip === "sprayer" && (a.stingCd || 0) <= 0 && b.holdT > 0.35) { a.stingCd = 2; this.poison(b, a.team); sfx("spit"); }
     if (tailF?.feat === "scorpion" && tailF.tip !== "sprayer" && (a.stingCd || 0) <= 0 && b.holdT > 0.35) {
       a.stingCd = 1.3; a.stingT = 0.3; sfx("spit");
-      if (Math.random() < 0.65) {
+      if (random() < 0.65) {
         this.contact = true; this.first(a.team);
         const seg = b.armor.findIndex((x) => x);
-        if (seg >= 0 && Math.random() < 0.5) { b.armor[seg] = false; sfx("bigHit"); }
+        if (seg >= 0 && random() < 0.5) { b.armor[seg] = false; sfx("bigHit"); }
         else { this.kill(b, a); a.holding = null; return; }
       }
     }
@@ -1090,7 +690,7 @@ export class Fight {
       if (b.lane) s.y = clamp(s.y, b.lane.y0 + 8, b.lane.y1 - 8);
       const back = ex - adv;
       for (const n of b.nodes) { n.x -= ux * back; n.y -= uy * back; }
-      if (adv > 0.05) { s.moving = 1; if (Math.random() < 0.15) this.parts.push({ x: s.x - 8, y: s.y + rnd(-5, 5), vx: -rnd(10, 30), vy: rnd(-8, 8), life: 0.5, t: 0, r: rnd(1.5, 3), col: "rgba(150,120,80,0.5)" }); }
+      if (adv > 0.05) { s.moving = 1; if (random() < 0.15) this.parts.push({ x: s.x - 8, y: s.y + rnd(-5, 5), vx: -rnd(10, 30), vy: rnd(-8, 8), life: 0.5, t: 0, r: rnd(1.5, 3), col: "rgba(150,120,80,0.5)" }); }
     }
   }
 
@@ -1120,12 +720,12 @@ export class Fight {
       // SLAM
       s.down = 0.45; this.stompN++; this.shake = 9; sfx("slam", 0.3);
       const inShoe = (px, py) => { const dx = px - s.x, dy = py - s.y, c = Math.cos(-s.a), sn = Math.sin(-s.a), lx = dx * c - dy * sn, ly = dx * sn + dy * c; return (lx / s.rx) ** 2 + (ly / s.ry) ** 2 < 1; };
-      for (const l of b.legs) if (l.alive && inShoe(l.fx, l.fy) && Math.random() < 0.7) this.severLeg(b, l.i, "stomped!");
+      for (const l of b.legs) if (l.alive && inShoe(l.fx, l.fy) && random() < 0.7) this.severLeg(b, l.i, "stomped!");
       const bodyHit = b.parts(true).some((p) => inShoe(p.x, p.y));
       if (this.trace) console.log("[trace] slam", this.stompN, "hit", bodyHit, "resist", this.squashResist(b).toFixed(2), "flipped", b.flipped, "dist", Math.hypot(b.x - s.x, b.y - s.y).toFixed(0));
       if (bodyHit) {
         this.impact(b.x, b.y, "#ffffff", 2);
-        if (Math.random() < this.squashResist(b)) {
+        if (random() < this.squashResist(b)) {
           // it lives, barely: armor cracks, and it gets flattened onto its back for a moment
           const k = b.armor.findIndex((x) => x); if (k >= 0) b.armor[k] = false;
           this.flip(b, null); b.downT = Math.min(b.downT || 2, 1.4);
@@ -1203,138 +803,4 @@ export class Fight {
     });
   }
   limit() { if (this.stomp) return 999; if (this.hunt) return 40; if (this.pull) return 35; if (this.race) return 60; if (this.sumo) return 40; return Math.min(90, D.config.fightSeconds * (this.sides.length > 2 ? 1 + 0.25 * (this.sides.length - 2) : 1)); }
-}
-export function fmtHalves(h) {
-  if (!h) return "0♥";
-  const whole = Math.floor(h / 2), half = h % 2;
-  return (whole ? whole : "") + (half ? "½" : "") + "♥";
-}
-
-// ---------------------------------------------------------------- drawing
-export function fitView(map, area) {
-  const s = Math.min(area.w / map.W, area.h / map.H);
-  return { s, ox: area.x + (area.w - map.W * s) / 2, oy: area.y + (area.h - map.H * s) / 2 };
-}
-
-export function drawFight(ctx, f, view, dpr, t) {
-  const map = f.map, { s, ox, oy } = view;
-  if (!map.bg || map.bgScale !== s * dpr) { map.bg = sandCanvas(map, s * dpr); map.bgScale = s * dpr; }
-  ctx.save();
-  const sh = f.shake;
-  ctx.translate(ox + rnd(-sh, sh), oy + rnd(-sh, sh));
-  ctx.fillStyle = "rgba(200,235,255,0.25)";
-  ctx.beginPath(); ctx.roundRect(-10, -10, map.W * s + 20, map.H * s + 20, 18); ctx.fill();
-  ctx.strokeStyle = "rgba(230,250,255,0.7)"; ctx.lineWidth = 2; ctx.stroke();
-  ctx.save();
-  ctx.beginPath(); ctx.roundRect(0, 0, map.W * s, map.H * s, 10); ctx.clip();
-  ctx.drawImage(map.bg, 0, 0, map.W * s, map.H * s);
-  ctx.scale(s, s);
-  if (f.race) {
-    ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(22, map.H); ctx.stroke();
-    const sq = 8;
-    for (let y = 0, k = 0; y < map.H; y += sq, k++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (k + j) % 2 ? "#222" : "#f4f0e0"; ctx.fillRect(f.finishX + j * sq, y, sq, sq); }
-    if (f.race === "lanes" || f.race === "wander") {
-      ctx.strokeStyle = "#7a5a32"; ctx.lineWidth = 3;
-      for (let i = 1; i < f.sides.length; i++) { const y = (map.H / f.sides.length) * i; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(map.W, y); ctx.stroke(); }
-    }
-  }
-  if (f.ring) {
-    ctx.fillStyle = "rgba(255,245,220,0.35)"; ctx.beginPath(); ctx.arc(f.ring.x, f.ring.y, f.ring.r, 0, TAU); ctx.fill();
-    ctx.strokeStyle = "#8a6a3a"; ctx.lineWidth = 4; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
-  }
-  for (const o of map.obs) drawStone(ctx, o);
-  for (const b of f.all) if (b.sled && !b.dead) {
-    const s = b.sled, T = b.nodes[b.nodes.length - 1], taut = Math.hypot(T.x - s.x, T.y - s.y) > b.R * 3.5;
-    ctx.strokeStyle = "#7a5a32"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(T.x, T.y);
-    if (taut) ctx.lineTo(s.x + 8, s.y); else ctx.quadraticCurveTo((T.x + s.x) / 2, (T.y + s.y) / 2 + 6, s.x + 8, s.y);
-    ctx.stroke();
-    // the load: a little wooden sled stacked with pebbles
-    ctx.save(); ctx.translate(s.x, s.y + (s.moving ? Math.sin(t * 40) * 0.4 : 0));
-    ctx.fillStyle = "#8a6038"; ctx.strokeStyle = "#4a2e14"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(-9, -7, 18, 14, 3); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#9a9284"; for (const [px, py, pr] of [[-4, -2, 4], [3, 1, 4.5], [-1, 3, 3]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill(); ctx.stroke(); }
-    ctx.restore();
-  }
-  for (const b of f.all) {
-    if (b.dead) continue;
-    if (b.poisonT > 0 && Math.random() < 0.15) f.parts.push({ x: b.x + rnd(-b.r, b.r) * 0.6, y: b.y + rnd(-b.r, b.r) * 0.6, vx: rnd(-10, 10), vy: -rnd(15, 35), life: 0.7, t: 0, r: rnd(1.5, 3), col: "rgba(170,225,60,0.8)" });
-    b.draw(ctx, { tint: f.sides.length <= 6 ? TEAM_TINTS[b.team] : null, flash: b.flash, hurt: b.hurt, alpha: b.out ? 0.55 : 1 });
-    if (b.webT > 0) {
-      ctx.strokeStyle = `rgba(250,250,245,${Math.min(0.85, b.webT)})`; ctx.lineWidth = 1;
-      for (let k = 0; k < 7; k++) { const a = k * 0.9; ctx.beginPath(); ctx.moveTo(b.x + Math.cos(a) * b.r * 1.3, b.y + Math.sin(a) * b.r * 1.3); ctx.lineTo(b.x + Math.cos(a + 2.6) * b.r * 1.3, b.y + Math.sin(a + 2.6) * b.r * 1.3); ctx.stroke(); }
-    }
-    if (b.stunT > 0) {
-      const H = b.nodes[0];
-      for (let k = 0; k < 3; k++) {
-        const a = f.t * 6 + (k * TAU) / 3;
-        ctx.fillStyle = "#fff6a8"; ctx.font = `${Math.max(8, b.r * 0.7)}px system-ui`; ctx.textAlign = "center";
-        ctx.fillText("✦", H.x + Math.cos(a) * b.r * 0.6, H.y - b.r * 0.6 + Math.sin(a) * b.r * 0.25);
-      }
-    }
-    if (b.flipped && !b.out) {
-      const pinFrac = Math.min(1, b.flipT / (b.downT || 4));
-      const w = b.r * 2.2, y = b.y - b.r * 1.8 - 4;
-      ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(b.x - w / 2 - 1, y - 1, w + 2, 6);
-      ctx.fillStyle = pinFrac > 0.7 ? "#ff6b4a" : "#ffd66b"; ctx.fillRect(b.x - w / 2, y, w * pinFrac, 4);
-    }
-  }
-  if (f.shoe) {
-    const s = f.shoe, u = Math.min(1, s.t / s.tele);
-    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
-    if (!s.down) {
-      // the shadow grows and darkens as the shoe comes down
-      ctx.fillStyle = `rgba(20,14,8,${0.12 + 0.45 * u})`; ctx.beginPath(); ctx.ellipse(0, 0, s.rx * (1.5 - 0.5 * u), s.ry * (1.5 - 0.5 * u), 0, 0, TAU); ctx.fill();
-    } else {
-      // the sole, with its tread
-      ctx.fillStyle = "#3a2e26"; ctx.strokeStyle = "#1a120c"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(0, 0, s.rx, s.ry, 0, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 2.5;
-      for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(k * s.rx * 0.25, -s.ry * 0.8); ctx.lineTo(k * s.rx * 0.25 + 4, s.ry * 0.8); ctx.stroke(); }
-    }
-    ctx.restore();
-  }
-  for (const gl of f.globs) {
-    if (gl.kind === "bomb") {
-      // a shadow on the ground and the bomb up in the air above it
-      ctx.fillStyle = "rgba(40,25,10,0.3)"; ctx.beginPath(); ctx.ellipse(gl.x, gl.y, gl.r * 1.1, gl.r * 0.7, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = "#ff9a3c"; ctx.strokeStyle = "#7a2a08"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(gl.x, gl.y - gl.z, gl.r * (1 + gl.z / 120), 0, TAU); ctx.fill(); ctx.stroke();
-      continue;
-    }
-    ctx.fillStyle = gl.kind === "web" ? "rgba(245,245,238,0.9)" : "rgba(160,215,45,0.9)"; ctx.strokeStyle = gl.kind === "web" ? "rgba(180,180,170,0.9)" : "rgba(70,100,20,0.8)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(gl.x, gl.y, gl.r, 0, TAU); ctx.fill(); ctx.stroke();
-  }
-  if (SHOW_HITBOXES) for (const b of f.all) if (!b.dead) for (const p of b.parts()) {
-    ctx.strokeStyle = p.kind === "weapon" ? "#ff3b3b" : p.kind === "head" ? "#ffd400" : p.kind === "abdomen" ? "#3bd1ff" : p.kind === "leg" ? "#ffffff" : "#9cff6b";
-    ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.stroke();
-  }
-  for (const p of f.parts) {
-    ctx.globalAlpha = 1 - p.t / p.life;
-    if (p.ring) {
-      const u = p.t / p.life;
-      ctx.strokeStyle = p.col; ctx.lineWidth = 3 * (1 - u) + 0.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.3 + u * 1.4), 0, TAU); ctx.stroke();
-      continue;
-    }
-    if (p.streak) {
-      ctx.strokeStyle = p.col; ctx.lineWidth = p.r; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04); ctx.stroke();
-      continue;
-    }
-    if (p.leg) {
-      const a = p.a + p.t * 9 * Math.max(0, 1 - p.t * 1.5);
-      ctx.strokeStyle = p.col; ctx.lineWidth = Math.max(1.5, p.r * 0.15); ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(p.x - Math.cos(a) * p.r, p.y - Math.sin(a) * p.r); ctx.lineTo(p.x, p.y); ctx.lineTo(p.x + Math.cos(a + 0.8) * p.r * 0.8, p.y + Math.sin(a + 0.8) * p.r * 0.8); ctx.stroke();
-      continue;
-    }
-    ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  ctx.font = "bold 12px system-ui, sans-serif"; ctx.textAlign = "center";
-  for (const tx of f.texts) {
-    ctx.globalAlpha = 1 - tx.t / 1.1;
-    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.65)"; ctx.strokeText(tx.s, tx.x, tx.y);
-    ctx.fillStyle = tx.col; ctx.fillText(tx.s, tx.x, tx.y);
-  }
-  ctx.globalAlpha = 1;
-  ctx.restore();
-  ctx.restore();
 }

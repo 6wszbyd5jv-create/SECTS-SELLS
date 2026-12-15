@@ -3,7 +3,7 @@ import { showArena } from "./arena.js";
 import { AUTO, DPR, H, S, W, ctx, cv, el, params, setViewSize, tickToast, toast } from "./core.js";
 import { loadData } from "./data.js";
 import { autopilot, runDevTool } from "./devtools.js";
-import { drawFight, fitView } from "./fight.js";
+import { drawFight, fitView } from "./fightdraw.js";
 import { endFight, updateHud } from "./fightui.js";
 import { migrate } from "./migrate.js";
 import { clamp } from "./rng.js";
