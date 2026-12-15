@@ -26,36 +26,74 @@ export const AUTO = params.has("auto");
 
 export const log = (...a) => AUTO && console.log("[auto]", ...a);
 
+export const S = {
+  screen: "boot",
+  t: 0,
+  sel: [],
+  focus: null,
+  tank: new Map(),
+  scene: null,
+  fight: null,
+  foes: null,
+  foesDay: 0,
+  speed: 1,
+  paused: false,
+  hover: null,
+  bubbles: [],
+  autoT: 0,
+  autoN: 0,
+};
 
-export const S = { screen: "boot", t: 0, sel: [], focus: null, tank: new Map(), scene: null, fight: null, foes: null, foesDay: 0, speed: 1, paused: false, hover: null, bubbles: [], autoT: 0, autoN: 0 };
-
-export let W = 0, H = 0, DPR = 1;
+export let W = 0,
+  H = 0,
+  DPR = 1;
 
 // The canvas size changes on resize. Other files read W, H and DPR, but only this file may set them.
-export function setViewSize(w, h, dpr) { W = w; H = h; DPR = dpr; }
-
+export function setViewSize(w, h, dpr) {
+  W = w;
+  H = h;
+  DPR = dpr;
+}
 
 // ---------------------------------------------------------------- helpers
-export function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+export function el(tag, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+}
 
 export function btn(label, cls, fn, disabled = false) {
   const b = el("button", cls, label);
   b.disabled = disabled;
-  b.addEventListener("click", (e) => { e.stopPropagation(); sfx("click"); fn(); });
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    sfx("click");
+    fn();
+  });
   return b;
 }
 
 export let toastT = 0;
 
-export function tickToast(dt) { if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove("on"); } }
+export function tickToast(dt) {
+  if (toastT > 0) {
+    toastT -= dt;
+    if (toastT <= 0) toastEl.classList.remove("on");
+  }
+}
 
-export function toast(msg, secs = 2.8) { toastEl.innerHTML = msg; toastEl.classList.add("on"); toastT = secs; }
+export function toast(msg, secs = 2.8) {
+  toastEl.innerHTML = msg;
+  toastEl.classList.add("on");
+  toastT = secs;
+}
 
 export const bugById = (id) => save.bugs.find((b) => b.id === id);
 
-
 export function statsHTML(bug, opts = {}) {
-  const g = bug.genes, c = D.config;
+  const g = bug.genes,
+    c = D.config;
   const rec = recoverTime(g);
   const recTxt = canRecover(g) ? `${rec.toFixed(1)}s` : `<span class="bad">can't</span>`;
   return `<div class="stats">
@@ -69,35 +107,56 @@ export function statsHTML(bug, opts = {}) {
   </div>`;
 }
 
+export const headLabel = (h) =>
+  h.kind === "horns"
+    ? `${h.count} horn${h.count > 1 ? "s" : ""}, ${h.size > 1.45 ? "huge" : h.size > 1.15 ? "long" : h.size < 0.75 ? "stubby" : "medium"}`
+    : HEADS[h.kind].name + (h.kind !== "jaws" && h.size > 1.3 ? " (big)" : "");
 
-export const headLabel = (h) => h.kind === "horns" ? `${h.count} horn${h.count > 1 ? "s" : ""}, ${h.size > 1.45 ? "huge" : h.size > 1.15 ? "long" : h.size < 0.75 ? "stubby" : "medium"}` : HEADS[h.kind].name + (h.kind !== "jaws" && h.size > 1.3 ? " (big)" : "");
-
-export const segLabel = (p) => p.segs.map((x, i) => (x.feat === "none" ? null : `${FEATS[x.feat].name.toLowerCase()}${x.feat === "spikes" || x.feat === "stinger" ? (x.len > 1 ? " (long)" : x.len < 0.45 ? " (short)" : "") : ""}`)).filter(Boolean).join(", ") || "bare";
-
+export const segLabel = (p) =>
+  p.segs
+    .map((x, i) =>
+      x.feat === "none"
+        ? null
+        : `${FEATS[x.feat].name.toLowerCase()}${x.feat === "spikes" || x.feat === "stinger" ? (x.len > 1 ? " (long)" : x.len < 0.45 ? " (short)" : "") : ""}`,
+    )
+    .filter(Boolean)
+    .join(", ") || "bare";
 
 // A bug's record across events, e.g. "3 wins in 5".
 export const recordOf = (b) => (b.fights ? `${b.wins || 0} win${b.wins === 1 ? "" : "s"} in ${b.fights}` : "");
 
 export function cardHTML(bug) {
   const hurt = bug.hp < maxHp(bug.genes);
-  const status = bug.juvenile ? `hatchling, grows in ${growNeed() - (bug.growth || 0)} fed day${growNeed() - (bug.growth || 0) > 1 ? "s" : ""}` : bug.hunger > 0 ? "hungry" : condition(bug);
+  const status = bug.juvenile
+    ? `hatchling, grows in ${growNeed() - (bug.growth || 0)} fed day${growNeed() - (bug.growth || 0) > 1 ? "s" : ""}`
+    : bug.hunger > 0
+      ? "hungry"
+      : condition(bug);
   return `<div class="nm">${bug.name}</div><div class="muted">${archetype(bug.genes)}</div><div class="${bug.hunger > 0 || hurt ? "bad" : "muted"}" style="font-size:11px">${status}</div>${recordOf(bug) ? `<div class="muted" style="font-size:11px">${recordOf(bug)}</div>` : ""}`;
 }
-
 
 // The bar across the top of every screen.
 export function navBar(cur) {
   const n = el("div", "nav");
   n.appendChild(el("span", "logo", "'Sects Sells"));
-  for (const [id, label, fn] of [["tank", "Terrarium", showTank], ["shop", "Shop", showShop], ["arena", "Arena", showArena], ["sandbox", "Sandbox", showSandbox]])
+  for (const [id, label, fn] of [
+    ["tank", "Terrarium", showTank],
+    ["shop", "Shop", showShop],
+    ["arena", "Arena", showArena],
+    ["sandbox", "Sandbox", showSandbox],
+  ])
     n.appendChild(btn(label, "small" + (cur === id ? " on" : " alt"), fn));
   n.appendChild(el("span", "spacer"));
   n.appendChild(el("span", "day", `Day ${save.day}`));
   n.appendChild(el("span", "food", `Food: ${save.food}`));
-  n.appendChild(btn("End day", "small", () => { newDay(); (cur === "tank" ? renderTank : cur === "shop" ? showShop : cur === "arena" ? showArena : showSandbox)(); }));
+  n.appendChild(
+    btn("End day", "small", () => {
+      newDay();
+      (cur === "tank" ? renderTank : cur === "shop" ? showShop : cur === "arena" ? showArena : showSandbox)();
+    }),
+  );
   return n;
 }
-
 
 // Your bugs, docked at the side of the shop and arena screens.
 export function dock() {
@@ -106,11 +165,25 @@ export function dock() {
   for (const b of save.bugs) {
     const card = el("div", "dcard" + (S.focus === b.id ? " sel" : ""));
     card.appendChild(portrait(b, 40, hurtOf(b)));
-    card.insertAdjacentHTML("beforeend", `<div><div class="nm">${b.name}</div><div class="muted">${archetype(b.genes)}</div></div>`);
-    card.addEventListener("click", () => { S.focus = b.id; S.sel = [b.id]; showTank(); });
+    card.insertAdjacentHTML(
+      "beforeend",
+      `<div><div class="nm">${b.name}</div><div class="muted">${archetype(b.genes)}</div></div>`,
+    );
+    card.addEventListener("click", () => {
+      S.focus = b.id;
+      S.sel = [b.id];
+      showTank();
+    });
     d.appendChild(card);
   }
-  for (const e of save.eggs) d.appendChild(el("div", "dcard egg", `<div class="eggicon"></div><div class="muted">Egg, hatches in ${Math.max(1, e.hatchDay - save.day)}d</div>`));
+  for (const e of save.eggs)
+    d.appendChild(
+      el(
+        "div",
+        "dcard egg",
+        `<div class="eggicon"></div><div class="muted">Egg, hatches in ${Math.max(1, e.hatchDay - save.day)}d</div>`,
+      ),
+    );
   return d;
 }
 

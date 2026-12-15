@@ -13,7 +13,7 @@ export function portrait(bug, px = 64, hurt = 0) {
   const c = new Creature(bug, 0, 0, -Math.PI / 2, R);
   const b = bounds(c);
   const span = Math.max(b.x1 - b.x0, b.y1 - b.y0, R * 3.2);
-  const s = (px * 0.92) / span * Math.min(1, 0.72 + R / 60);
+  const s = ((px * 0.92) / span) * Math.min(1, 0.72 + R / 60);
   ctx.translate(px / 2, px / 2);
   ctx.scale(s, s);
   ctx.translate(-(b.x0 + b.x1) / 2, -(b.y0 + b.y1) / 2);
@@ -22,7 +22,8 @@ export function portrait(bug, px = 64, hurt = 0) {
 }
 // Hearts as little SVGs: full, half or empty, with armor hearts in blue.
 let hid = 0;
-const HP = "M12 21.3s-7.6-4.7-10-9.3C.4 8.7 2.3 4.6 6.2 4.2 8.6 4 10.6 5.3 12 7.2c1.4-1.9 3.4-3.2 5.8-3 3.9.4 5.8 4.5 4.2 7.8-2.4 4.6-10 9.3-10 9.3z";
+const HP =
+  "M12 21.3s-7.6-4.7-10-9.3C.4 8.7 2.3 4.6 6.2 4.2 8.6 4 10.6 5.3 12 7.2c1.4-1.9 3.4-3.2 5.8-3 3.9.4 5.8 4.5 4.2 7.8-2.4 4.6-10 9.3-10 9.3z";
 function heartSvg(fill, cap, color, px) {
   const id = "h" + hid++;
   const capId = "c" + hid++;
