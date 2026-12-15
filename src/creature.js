@@ -113,6 +113,8 @@ export class Creature {
     }
     this.lostSpikes = new Set(); // spikes break off after they pierce something
     this.leapT = 0;
+    this.pendingLeap = null; // a leap that is crouching, about to launch
+    this.windT = 0;
     this.legs.forEach((l) => {
       const h = this.legHome(l, 0, 0);
       l.fx = h.x;
@@ -194,6 +196,13 @@ export class Creature {
     };
   }
 
+  // A leap: the bug crouches for a moment (jumping legs tuck in), then the legs kick out and the body launches.
+  leap(vx, vy, airTime) {
+    if (this.pendingLeap || this.leapT > 0) return;
+    this.pendingLeap = { vx, vy, airTime };
+    this.windT = 0.09;
+  }
+
   impulse(vx, vy) {
     for (const n of this.nodes) {
       n.px -= vx * DT;
@@ -210,6 +219,7 @@ export class Creature {
     for (const l of this.legs) {
       l.fx += dx;
       l.fy += dy;
+      l.pfx = undefined; // the foot was carried along, not stepping
     }
   }
 
@@ -217,6 +227,15 @@ export class Creature {
   step(env, intent) {
     const N = this.nodes,
       R = this.R;
+    if (this.pendingLeap) {
+      this.windT -= DT;
+      if (this.windT <= 0) {
+        const p = this.pendingLeap;
+        this.pendingLeap = null;
+        this.impulse(p.vx, p.vy);
+        this.leapT = p.airTime;
+      }
+    }
     const alive = this.legs.filter((l) => l.alive);
     const planted = alive.filter((l) => l.planted);
     // mid-leap the bug is in the air: no feet on the sand, so nothing slows it or steers it until it lands
@@ -402,16 +421,18 @@ export class Creature {
       }
       if (l.fold) {
         // jumping legs ride folded along the body (knee up, foot by the abdomen) and kick straight back during a jump
-        if (this.leapT > 0) {
-          const px = -a.dy * l.side,
-            py = a.dx * l.side;
-          l.fx = a.x - a.dx * reach * 0.95 + px * reach * 0.12;
-          l.fy = a.y - a.dy * reach * 0.95 + py * reach * 0.12;
-        } else {
-          const hm = this.legHome(l, 0, 0);
-          l.fx = hm.x;
-          l.fy = hm.y;
-        }
+        // l.ext goes smoothly: -0.3 crouched, 0 folded, 1 kicked out straight back
+        const target = this.pendingLeap ? -0.3 : this.leapT > 0 ? 1 : 0;
+        l.ext = l.ext || 0;
+        const rate = target > l.ext ? 15 : target < 0 ? 12 : 5; // kicks out fast, folds back slowly
+        l.ext += clamp(target - l.ext, -rate * DT, rate * DT);
+        const px = -a.dy * l.side,
+          py = a.dx * l.side;
+        const hm = this.legHome(l, 0, 0);
+        const ex = a.x - a.dx * reach * 0.95 + px * reach * 0.12,
+          ey = a.y - a.dy * reach * 0.95 + py * reach * 0.12;
+        l.fx = hm.x + (ex - hm.x) * l.ext;
+        l.fy = hm.y + (ey - hm.y) * l.ext;
         l.planted = true;
         continue;
       }
@@ -449,6 +470,36 @@ export class Creature {
       l.dur = clamp(0.06 + (reach / R) * 0.035, 0.07, 0.2);
       l.tx = home.x + (home.x - l.fx) * 0.25;
       l.ty = home.y + (home.y - l.fy) * 0.25;
+    }
+    this.limitFeet();
+  }
+
+  // No foot may be farther from its hip than the leg is long, and none may move more than a third of a leg
+  // in one step. Without this a knock, a flip or a fast body left feet stretched across the screen.
+  limitFeet() {
+    for (const l of this.legs) {
+      if (!l.alive) continue;
+      const a = this.legAttach(l),
+        reach = this.legReach(l);
+      if (l.pfx !== undefined) {
+        const sx = l.fx - l.pfx,
+          sy = l.fy - l.pfy,
+          sd = Math.hypot(sx, sy),
+          lim = reach * 0.33;
+        if (sd > lim) {
+          l.fx = l.pfx + (sx / sd) * lim;
+          l.fy = l.pfy + (sy / sd) * lim;
+        }
+      }
+      const dx = l.fx - a.x,
+        dy = l.fy - a.y,
+        d = Math.hypot(dx, dy);
+      if (d > reach) {
+        l.fx = a.x + (dx / d) * reach;
+        l.fy = a.y + (dy / d) * reach;
+      }
+      l.pfx = l.fx;
+      l.pfy = l.fy;
     }
   }
 
@@ -839,12 +890,22 @@ export class Creature {
     const R = this.R,
       L1 = l.upper * R,
       L2 = l.lower * R;
-    if (l.fold && !(this.leapT > 0) && !(l.kickT > 0)) {
-      // a folded jumping leg: thigh angled back along the body, knee up at the rear
+    // a folded jumping leg: thigh angled back along the body, knee up at the rear. It opens smoothly into
+    // the straight kick as l.ext goes from 0 to 1.
+    const fe = l.fold && !(l.kickT > 0) ? clamp(l.ext || 0, 0, 1) : 1;
+    let folded = null;
+    if (fe < 1) {
       const px = -a.dy * l.side,
         py = a.dx * l.side;
-      return { x: a.x - a.dx * L1 * 0.92 + px * L1 * 0.32, y: a.y - a.dy * L1 * 0.92 + py * L1 * 0.32 };
+      folded = { x: a.x - a.dx * L1 * 0.92 + px * L1 * 0.32, y: a.y - a.dy * L1 * 0.92 + py * L1 * 0.32 };
+      if (fe <= 0) return folded;
     }
+    const open = this.kneeOpen(l, a, L1, L2);
+    if (!folded) return open;
+    return { x: folded.x + (open.x - folded.x) * fe, y: folded.y + (open.y - folded.y) * fe };
+  }
+
+  kneeOpen(l, a, L1, L2) {
     const dx = l.fx - a.x,
       dy = l.fy - a.y,
       d = Math.min(Math.hypot(dx, dy) || 1, L1 + L2 - 0.01);

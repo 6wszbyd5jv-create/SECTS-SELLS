@@ -51,8 +51,7 @@ export function brain(c, dt, enemy, bounds, calm = 1) {
         ai.pieceCd = rnd(1.3, 2.2);
         const sp =
           Math.max(70, D.config.speeds[g.speed]) * (g.parts?.hindLegs === "jumper" ? 1.3 + 0.5 * (g.hind || 1) : 0.9);
-        c.impulse(Math.cos(away) * sp, Math.sin(away) * sp);
-        c.leapT = 0.3;
+        c.leap(Math.cos(away) * sp, Math.sin(away) * sp, 0.3);
         c.hop = 1;
       }
     }
@@ -166,8 +165,7 @@ export function brain(c, dt, enemy, bounds, calm = 1) {
             (g.parts?.hindLegs === "jumper" ? 1.3 + 0.5 * (g.hind || 1) : 0.9) *
             calm;
           const a = away + rnd(-0.6, 0.6);
-          c.impulse(Math.cos(a) * sp, Math.sin(a) * sp);
-          c.leapT = 0.3;
+          c.leap(Math.cos(a) * sp, Math.sin(a) * sp, 0.3);
           c.hop = 1;
           if (c.inFight) sfx("hop", 0.12);
         }
@@ -293,10 +291,9 @@ export function brain(c, dt, enemy, bounds, calm = 1) {
           // aims its jump at the enemy as hard as its temper says, but jumps full strength: it often sails right past
           const a = lean(rnd(0, TAU)) + rnd(-0.3, 0.3);
           const sp = D.config.speeds[g.speed] * (0.8 + 0.35 * (g.hind || 1));
-          c.impulse(Math.cos(a) * sp, Math.sin(a) * sp);
+          c.leap(Math.cos(a) * sp, Math.sin(a) * sp, 0.3);
           ai.heading = a;
           c.hop = 1;
-          c.leapT = 0.3;
           if (c.inFight) sfx("hop", 0.12);
         }
         break;
@@ -591,8 +588,7 @@ export function brain(c, dt, enemy, bounds, calm = 1) {
       ai.leapCd = rnd(2, 3.8);
       const a = c.intent.ang + rnd(-0.2, 0.2),
         sp = Math.max(60, D.config.speeds[g.speed]) * (1.3 + 0.5 * (g.hind || 1));
-      c.impulse(Math.cos(a) * sp, Math.sin(a) * sp);
-      c.leapT = 0.36;
+      c.leap(Math.cos(a) * sp, Math.sin(a) * sp, 0.36);
       c.hop = 1;
       if (c.inFight) sfx("hop", 0.12);
     }

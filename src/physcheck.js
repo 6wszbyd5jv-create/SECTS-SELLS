@@ -32,7 +32,10 @@ export function physCheck(n) {
       const f = new Fight(genArena(7000 + r), bugs, { quiet: true, seed: 900 + r });
       const mine = [f.sides[0].bodies[0], f.sides[1].bodies[0]];
       for (const c of mine) {
-        c._pf = c.legs.map((l) => [l.fx, l.fy]);
+        c._pf = c.legs.map((l) => {
+          const a = c.legAttach(l);
+          return [l.fx - a.x, l.fy - a.y];
+        });
         c._pn = c.nodes.map((nd) => [nd.x, nd.y]);
         c._leap = c.leapT > 0;
         c._flip = c.flipped;
@@ -53,16 +56,17 @@ export function physCheck(n) {
               m.bad++;
               return;
             }
+            // measured against the hip, so the whole body being carried or knocked is not counted as a leg glitch
+            const a = c.legAttach(l);
             const [px, py] = c._pf[i];
-            const jump = Math.hypot(l.fx - px, l.fy - py) / reach;
+            const jump = Math.hypot(l.fx - a.x - px, l.fy - a.y - py) / reach;
             if (jump > 0.5) {
               m.snap++;
               if (leapChange) m.snapLeap++;
               if (flipChange) m.snapFlip++;
               m.worst = Math.max(m.worst, jump);
             }
-            c._pf[i] = [l.fx, l.fy];
-            const a = c.legAttach(l);
+            c._pf[i] = [l.fx - a.x, l.fy - a.y];
             const st = Math.hypot(l.fx - a.x, l.fy - a.y) / reach;
             if (st > 1.15) {
               m.over++;
