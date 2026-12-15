@@ -101,7 +101,8 @@ export function drawLoveTank(ctx, x0, w, h, t) {
   ctx.fillRect(x0, 0, w, h);
   ctx.fillStyle = "rgba(255,210,225,0.18)";
   for (let i = 0; i < 4; i++) {
-    const hx = x0 + 14 + ((i * 29) % (w - 20)), hy = ((t * 6 + i * 70) % (h + 20)) - 10;
+    const hx = x0 + 14 + ((i * 29) % (w - 20)),
+      hy = ((t * 6 + i * 70) % (h + 20)) - 10;
     ctx.font = "13px system-ui";
     ctx.fillText("♥", hx, h - hy);
   }

@@ -1,22 +1,12 @@
 // Seasons: your own bracket, betting on matches, and stud fees.
-import {
-  betOk,
-  bracketCfg,
-  ensureBrackets,
-  estimateOdds,
-  minBet,
-  oddsHTML,
-  payout,
-  showArena,
-  updateEvoNote,
-} from "./arena.js";
+import { betSlip, runnerRow, stakeBar } from "./betslip.js";
+import { bracketCfg, ensureBrackets, estimateOdds, showArena, updateEvoNote } from "./arena.js";
 import { sfx } from "./audio.js";
 import { breed, hurtOf, isPure, randomHybrid } from "./bug.js";
 import { S, btn, bugById, el, log, toast } from "./core.js";
 import { D } from "./data.js";
 import { capacity, eggCap, hatchTime, nurture, tankBonus } from "./days.js";
 import { portrait } from "./drawbug.js";
-import { TEAM_COLORS } from "./arenamap.js";
 import { startFight } from "./fightui.js";
 import { rint } from "./rng.js";
 import { save, writeSave } from "./save.js";
@@ -117,63 +107,42 @@ export function matchBox(which) {
   }
   const odds = local ? m.odds : [2, 2];
   const sideKey = local ? "side" : "rside";
-  const row = el("div", "choices");
-  [m.a, m.b].forEach((bi, k) => {
-    const bug = br.bugs[bi];
-    const cd = el("div", "fcard pickable slim" + (S[sideKey] === k ? " chosen" : ""));
-    cd.style.borderColor = TEAM_COLORS[k];
-    cd.appendChild(portrait(bug, 150));
-    cd.insertAdjacentHTML(
-      "beforeend",
-      `<b style="font-size:16px">${bug.name}</b>${local ? oddsHTML(odds[k]) : `<div class="odds">pays <b>2×</b></div>`}<div class="muted">${winsOf(br, bi)} win${winsOf(br, bi) === 1 ? "" : "s"} this season</div>`,
-    );
-    cd.addEventListener("click", () => {
-      S[sideKey] = k;
-      sfx("click");
-      showArena();
-    });
-    row.appendChild(cd);
-  });
-  box.appendChild(row);
-  const bet = Math.min(S.bet || 0, save.food),
-    side = S[sideKey],
-    watched = se.watched[which] === save.day;
+  const watched = se.watched[which] === save.day;
+  const pair = [m.a, m.b].map((bi) => br.bugs[bi]);
   box.appendChild(
-    el(
-      "div",
-      "muted",
-      bet && side != null
-        ? `${bet} food on <b>${br.bugs[side ? m.b : m.a].name}</b> pays ${payout(bet, odds[side])} food if it wins.`
-        : bet
-          ? "Click a bug to bet on it."
-          : "No bet: you'll just watch.",
-    ),
+    runnerRow({
+      runners: pair.map((bug, k) => ({
+        bug,
+        sub: `${winsOf(br, [m.a, m.b][k])} win${winsOf(br, [m.a, m.b][k]) === 1 ? "" : "s"} this season`,
+      })),
+      odds,
+      sideKey,
+      rerender: showArena,
+      size: 140,
+    }),
   );
   box.appendChild(
-    btn(
-      watched
-        ? "You've watched today's match. End the day for the next one."
-        : bet && side == null
-          ? "Pick a bug first"
-          : !betOk(bet, odds, side)
-            ? `Bet at least ${minBet(odds[side])} food on that long shot`
-            : "Watch the match",
-      "big",
-      () => {
+    betSlip({
+      names: pair.map((b) => b.name),
+      odds,
+      sideKey,
+      watched,
+      watchLabel: "Watch the match",
+      doneLabel: "You've watched today's match. End the day for the next one.",
+      onGo: (side, bet) => {
         se.watched[which] = save.day;
         startFight({
           kind: "season",
           which,
           match: m,
-          bugs: [br.bugs[m.a], br.bugs[m.b]].map((b) => JSON.parse(JSON.stringify(b))),
-          side: bet ? side : null,
+          bugs: pair.map((b) => JSON.parse(JSON.stringify(b))),
+          side,
           bet,
           odds,
           bid: local ? "local" : "regional",
         });
       },
-      watched || (!!bet && side == null) || !betOk(bet, odds, side),
-    ),
+    }),
   );
   return box;
 }
@@ -184,24 +153,8 @@ export function seasonPage(main) {
   const se = save.season,
     br = se.local;
   if (S.bet === undefined || S.bet > save.food) S.bet = 0;
-  // the bet slider, shared by every bet on this page
-  const betRow = el("div", "row betrow");
-  betRow.appendChild(el("span", "", "<b>Bet:</b>"));
-  const slider = el("input");
-  slider.type = "range";
-  slider.min = 0;
-  slider.max = save.food;
-  slider.value = S.bet;
-  slider.style.width = "260px";
-  const amt = el("b", "food", `${S.bet} food`);
-  slider.addEventListener("input", () => {
-    S.bet = Number(slider.value);
-    amt.textContent = `${S.bet} food`;
-  });
-  slider.addEventListener("change", () => showArena());
-  betRow.appendChild(slider);
-  betRow.appendChild(amt);
-  main.appendChild(betRow);
+  // the stake, shared by every bet on this page
+  main.appendChild(stakeBar(showArena));
   main.appendChild(matchBox("local"));
   if (se.regional) main.appendChild(matchBox("regional"));
   // the bracket so far, and season bets

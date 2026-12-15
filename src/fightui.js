@@ -180,14 +180,18 @@ export function endFight() {
     if (f.bet) {
       if (w == null) {
         save.food += f.bet;
-        lines.push(`A draw: your ${f.bet}-food bet comes back.`);
+        lines.push(`<div class="betbanner push">DRAW <b>${f.bet} food back</b><small>no win, no loss</small></div>`);
       } else if (w === f.side) {
         const pay = payout(f.bet, f.odds[w]);
         save.food += pay;
-        lines.push(`<span class="food">Your bet paid ${pay} food!</span>`);
+        lines.push(
+          `<div class="betbanner win">BET WON <b>+${pay - f.bet} food</b><small>staked ${f.bet}, paid ${pay}</small></div>`,
+        );
         sfx("win");
       } else {
-        lines.push(`<span class="bad">Your ${f.bet}-food bet is gone.</span>`);
+        lines.push(
+          `<div class="betbanner lose">BET LOST <b>−${f.bet} food</b><small>better luck next time</small></div>`,
+        );
         sfx("lose");
       }
     }
@@ -203,13 +207,19 @@ export function endFight() {
       if (wk === f.side && w != null) {
         const pay = payout(f.bet, f.odds[w]);
         save.food += pay;
-        lines.push(`<span class="food">Your bet paid ${pay} food!</span>`);
+        lines.push(
+          `<div class="betbanner win">BET WON <b>+${pay - f.bet} food</b><small>staked ${f.bet}, paid ${pay}</small></div>`,
+        );
         sfx("win");
       } else if (w == null) {
         save.food += f.bet;
-        lines.push(`Your ${f.bet}-food bet comes back.`);
+        lines.push(
+          `<div class="betbanner push">BET RETURNED <b>${f.bet} food back</b><small>no win, no loss</small></div>`,
+        );
       } else {
-        lines.push(`<span class="bad">Your ${f.bet}-food bet is gone.</span>`);
+        lines.push(
+          `<div class="betbanner lose">BET LOST <b>−${f.bet} food</b><small>better luck next time</small></div>`,
+        );
         sfx("lose");
       }
     }
@@ -256,14 +266,18 @@ export function endFight() {
     if (f.bet) {
       if (w == null) {
         save.food += f.bet;
-        lines.push(`A draw: your ${f.bet}-food bet comes back.`);
+        lines.push(`<div class="betbanner push">DRAW <b>${f.bet} food back</b><small>no win, no loss</small></div>`);
       } else if (w === f.side) {
         const pay = payout(f.bet, f.odds[w]);
         save.food += pay;
-        lines.push(`<span class="food">Your bet paid ${pay} food!</span>`);
+        lines.push(
+          `<div class="betbanner win">BET WON <b>+${pay - f.bet} food</b><small>staked ${f.bet}, paid ${pay}</small></div>`,
+        );
         sfx("win");
       } else {
-        lines.push(`<span class="bad">Your ${f.bet}-food bet is gone.</span>`);
+        lines.push(
+          `<div class="betbanner lose">BET LOST <b>−${f.bet} food</b><small>better luck next time</small></div>`,
+        );
         sfx("lose");
       }
     }

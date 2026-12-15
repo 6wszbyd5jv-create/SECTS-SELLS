@@ -1,11 +1,11 @@
 // Race and weight-pulling pages.
-import { betOk, estimateOdds, minBet, oddsHTML, showArena } from "./arena.js";
+import { betSlip, runnerRow, stakeBar } from "./betslip.js";
+import { estimateOdds, showArena } from "./arena.js";
 import { sfx } from "./audio.js";
 import { hurtOf, isPure, randomHybrid, speciesBug } from "./bug.js";
 import { S, btn, bugById, el } from "./core.js";
 import { D } from "./data.js";
 import { portrait } from "./drawbug.js";
-import { TEAM_COLORS } from "./arenamap.js";
 import { startFight } from "./fightui.js";
 import { pick } from "./rng.js";
 import { save, writeSave } from "./save.js";
@@ -87,57 +87,23 @@ export function racePage(main, which = "race") {
   box.appendChild(el("h2", "", `Today's ${E.noun} · ${RACE_NAMES[kind]}`));
   box.appendChild(el("div", "muted", RACE_DESC[kind]));
   if (S[E.side] != null && S[E.side] >= bugs.length) S[E.side] = null;
-  if (S.bet === undefined || S.bet > save.food) S.bet = 0;
-  const row = el("div", "choices");
-  bugs.forEach((bug, i) => {
-    const cd = el("div", "fcard pickable slim" + (S[E.side] === i ? " chosen" : ""));
-    cd.style.borderColor = TEAM_COLORS[i];
-    cd.appendChild(portrait(bug, 120));
-    cd.insertAdjacentHTML("beforeend", `<b style="font-size:16px">${bug.name}</b>${oddsHTML(odds[i])}`);
-    cd.addEventListener("click", () => {
-      S[E.side] = i;
-      sfx("click");
-      showArena();
-    });
-    row.appendChild(cd);
-  });
-  box.appendChild(row);
-  const betRow = el("div", "row betrow");
-  betRow.appendChild(el("span", "", "<b>Bet:</b>"));
-  const slider = el("input");
-  slider.type = "range";
-  slider.min = 0;
-  slider.max = save.food;
-  slider.value = S.bet;
-  slider.style.width = "260px";
-  const amt = el("b", "food", `${S.bet} food`);
-  slider.addEventListener("input", () => {
-    S.bet = Number(slider.value);
-    amt.textContent = `${S.bet} food`;
-  });
-  slider.addEventListener("change", () => showArena());
-  betRow.appendChild(slider);
-  betRow.appendChild(amt);
-  box.appendChild(betRow);
-  const watched = save[E.watched] === save.day,
-    picked = S[E.side] != null,
-    side = S[E.side];
+  box.appendChild(stakeBar(showArena));
   box.appendChild(
-    btn(
-      watched
-        ? `You've watched today's ${E.noun}. End the day for the next one.`
-        : S.bet && !picked
-          ? "Pick a bug first"
-          : !betOk(S.bet, odds, side)
-            ? `Bet at least ${minBet(odds[side])} food on that long shot`
-            : `Watch the ${E.noun}`,
-      "big",
-      () => {
+    runnerRow({ runners: bugs.map((bug) => ({ bug })), odds, sideKey: E.side, rerender: showArena, size: 90 }),
+  );
+  box.appendChild(
+    betSlip({
+      names: bugs.map((b) => b.name),
+      odds,
+      sideKey: E.side,
+      watched: save[E.watched] === save.day,
+      watchLabel: `Watch the ${E.noun}`,
+      doneLabel: `You've watched today's ${E.noun}. End the day for the next one.`,
+      onGo: (side, bet) => {
         save[E.watched] = save.day;
-        startFight({ kind: "race", ...evOpts(kind), bugs, side: S.bet && picked ? side : null, bet: S.bet, odds });
+        startFight({ kind: "race", ...evOpts(kind), bugs, side, bet, odds });
       },
-      watched || (!!S.bet && !picked) || !betOk(S.bet, odds, side),
-    ),
+    }),
   );
   main.appendChild(box);
   const ent = el("div", "box");
