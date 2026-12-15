@@ -61,7 +61,7 @@ function cardHTML(bug) {
 // The bar across the top of every screen.
 function navBar(cur) {
   const n = el("div", "nav");
-  n.appendChild(el("span", "logo", "Brood Brawl"));
+  n.appendChild(el("span", "logo", "'Sects Sells"));
   for (const [id, label, fn] of [["tank", "Terrarium", showTank], ["shop", "Shop", showShop], ["arena", "Arena", showArena], ["sandbox", "Sandbox", showSandbox]])
     n.appendChild(btn(label, "small" + (cur === id ? " on" : " alt"), fn));
   n.appendChild(el("span", "spacer"));
@@ -761,7 +761,7 @@ function doRelease() {
 function showCredits() {
   const o = el("div", "overlay"), m = el("div", "modal");
   m.innerHTML = `<h2>Credits</h2><div class="credits">
-    <p>Bugs, arenas and sound effects are drawn and made in code for Brood Brawl.</p></div>`;
+    <p>Bugs, arenas and sound effects are drawn and made in code for 'Sects Sells.</p></div>`;
   m.appendChild(btn("Close", "", () => o.remove()));
   o.appendChild(m);
   o.addEventListener("click", (e) => { if (e.target === o) o.remove(); });

@@ -1,4 +1,6 @@
-# Brood Brawl: design plan
+# 'Sects Sells: design plan
+
+(Earlier names: Brood Brawl, Big Bet Bugs. 'Sects Sells is the name for all of development.)
 
 The goal: Horsey Game-level fun. Breed bugs, mostly fail to get them to do what you want, find weird
 traits, and discover where each trait is useful (fights, races, pulling weight, sumo).
