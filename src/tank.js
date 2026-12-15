@@ -1,5 +1,6 @@
 // The terrarium: the tank scene, bugs wandering, feeding, the grinder, and the tank screen.
 import { sellPrice } from "./arena.js";
+import { drawGlass, drawLoveTank, drawNameTag, drawRim, polishBackdrop } from "./tankart.js";
 import { initAudio, isMuted, setMuted, sfx } from "./audio.js";
 import {
   ancestryText,
@@ -101,6 +102,7 @@ export function buildScene() {
       kind: "pebble",
     });
   sc.bg = sandCanvas(sc, DPR);
+  polishBackdrop(sc, DPR);
   sc.ox = a.x;
   sc.oy = a.y;
   S.scene = sc;
@@ -411,11 +413,8 @@ export function drawTank() {
   const sc = S.scene;
   if (!sc) return;
   ctx.save();
-  ctx.fillStyle = "rgba(200,235,255,0.22)";
   const z = TANK_ZOOM;
-  ctx.beginPath();
-  ctx.roundRect(sc.ox - 8, sc.oy - 8, sc.W * z + 16, sc.H * z + 16, 18);
-  ctx.fill();
+  drawRim(ctx, sc.ox, sc.oy, sc.W * z, sc.H * z);
   ctx.beginPath();
   ctx.roundRect(sc.ox, sc.oy, sc.W * z, sc.H * z, 12);
   ctx.clip();
@@ -425,16 +424,11 @@ export function drawTank() {
   for (const o of sc.obs) drawStone(ctx, o);
   // the love tank: a pink-tinted chamber behind a glass wall, with the nest of eggs
   const L = loveBox();
-  ctx.fillStyle = "rgba(255,170,200,0.16)";
-  ctx.fillRect(L.x0, 0, LOVE_W, sc.H);
-  ctx.fillStyle = "rgba(220,240,255,0.55)";
-  ctx.fillRect(L.x0 - 6, 0, 6, sc.H);
-  ctx.fillStyle = "rgba(255,255,255,0.7)";
-  ctx.fillRect(L.x0 - 5, 0, 1.5, sc.H);
-  ctx.fillStyle = "#e88aa8";
+  drawLoveTank(ctx, L.x0, LOVE_W, sc.H, S.t);
+  ctx.fillStyle = "#ffd0e0";
   ctx.font = "bold 11px system-ui";
   ctx.textAlign = "center";
-  ctx.fillText("♥ love tank ♥", L.x0 + LOVE_W / 2, 14);
+  ctx.fillText("♥ love tank ♥", L.x0 + LOVE_W / 2, 16);
   // shop items, where you placed them
   for (const it of itemSpots()) {
     const d = ITEMS[it.id];
@@ -476,6 +470,7 @@ export function drawTank() {
     .sort((a, b) => a.y - b.y);
   for (const b of list) {
     b.draw(ctx, { team: S.focus === b.bug.id ? "me" : null, hurt: b.hurt });
+    drawNameTag(ctx, b.bug.name, b.x, Math.min(sc.H - 12, b.y + b.r * 1.7 + 6), b.bug.hunger > 0, busyToday(b.bug));
     if (b.bug.hunger > 0) {
       // a hunger thought bubble with a little cricket in it; redder the longer it's gone unfed
       const bx = b.x + b.r * 1.2,
@@ -512,6 +507,7 @@ export function drawTank() {
     ctx.stroke();
   }
   ctx.restore();
+  drawGlass(ctx, sc.ox, sc.oy, sc.W * z, sc.H * z);
   drawTable();
   // a held bug is drawn on top of everything, a little lifted, in tank scale
   if (S.drag?.kind === "bug") {
@@ -758,7 +754,7 @@ export function renderTank() {
     el(
       "span",
       "muted",
-      `${save.bugs.length}/${capacity()} bugs · ${save.eggs.length}/${eggCap()} eggs · tweezers: move bugs and decorations, take pellets from the bowl, drop a bug in the grinder`,
+      `🐞 ${save.bugs.length}/${capacity()}   🥚 ${save.eggs.length}/${eggCap()}   ·   Drag bugs and decorations. Drag pellets from the bowl to feed. Drop a bug in the grinder to sell it.`,
     ),
   );
   bar.appendChild(el("span", "spacer"));
