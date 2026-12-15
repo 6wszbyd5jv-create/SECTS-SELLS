@@ -2,6 +2,7 @@
 import { showArena } from "./arena.js";
 import { AUTO, DPR, H, S, W, ctx, cv, el, params, setViewSize, tickToast, toast } from "./core.js";
 import { loadData } from "./data.js";
+import "./input.js"; // mouse, touch and keyboard: it only adds listeners, so nothing is imported from it
 import { autopilot, runDevTool } from "./devtools.js";
 import { drawFight, fitView } from "./fightdraw.js";
 import { endFight, updateHud } from "./fightui.js";

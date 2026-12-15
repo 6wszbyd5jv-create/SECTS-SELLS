@@ -123,7 +123,7 @@ export function estimateOdds(bugs, ev = {}) {
   let order;
   if (f.race) {
     // races and pulls: whoever crossed first, then whoever got furthest
-    const far = (i) => (f.pull ? f.sides[i].bodies[0].sled.x : f.sides[i].bodies[0].nodes[0].x);
+    const far = (i) => f.sides[i].bodies[0].nodes[0].x;
     order = bugs
       .map((b, i) => i)
       .sort((x, y) => {

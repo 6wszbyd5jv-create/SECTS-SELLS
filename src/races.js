@@ -26,7 +26,7 @@ export const RACE_DESC = {
   wander:
     "Each bug has its own lane, but nothing draws them to the finish: they just move the way they always do. Some never get there. First across the line wins, or whoever is furthest along when time runs out.",
   hunt: "Eight crickets loose in the arena, and four hunters. The crickets scatter and leap away; whoever catches the most wins. The hunters are padded against each other, so only crickets get hurt.",
-  pull: "Each bug is harnessed to a heavy sled in its own lane. Strength, a good grip and lots of legs on the ground haul it along. First sled over the line wins, or whoever has dragged theirs furthest when time runs out.",
+  pull: "Each bug is harnessed to a heavy sled in its own lane. Strength, a good grip and lots of legs on the ground haul it along. The first bug to haul itself and its sled over the line wins, or whoever got furthest when time runs out.",
 };
 
 // A kind of event as Fight options: the cricket hunt, or a race (or pull) of that kind.

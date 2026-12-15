@@ -159,7 +159,23 @@ export function updateTank(dt) {
     tankAcc -= DT;
     for (const c of bodies) {
       const bug = c.bug;
-      if (S.drag?.c === c) continue; // held in the tweezers
+      if (S.drag?.c === c) {
+        // held in the tweezers: legs dangle and paddle gently near their resting spots, so it lands cleanly
+        c.legs.forEach((l, i) => {
+          if (!l.alive) return;
+          const h = c.legHome(l, 0, 0),
+            a = c.legAttach(l),
+            w = Math.sin(S.t * 9 + i * 1.3) * 0.12;
+          const tx = h.x + (h.x - a.x) * w,
+            ty = h.y + (h.y - a.y) * w;
+          l.fx += (tx - l.fx) * 0.15;
+          l.fy += (ty - l.fy) * 0.15;
+          l.planted = true;
+          l.pfx = l.fx;
+          l.pfy = l.fy;
+        });
+        continue;
+      }
       const box = inLove(bug.id) ? loveBox() : mainBox();
       c.hurt = hurtOf(bug);
       c.legs.forEach((l, i) => (l.alive = !bug.legs || bug.legs[i] !== false));
@@ -213,17 +229,18 @@ export function updateTank(dt) {
         c.intent,
       );
     }
-    // tankmates nudge each other aside
-    for (let i = 0; i < bodies.length; i++)
-      for (let j = i + 1; j < bodies.length; j++) {
-        const a = bodies[i],
-          b = bodies[j];
+    // tankmates nudge each other aside, gently (a bug held up in the tweezers is above them and nudges nobody)
+    const ground = bodies.filter((c) => S.drag?.c !== c);
+    for (let i = 0; i < ground.length; i++)
+      for (let j = i + 1; j < ground.length; j++) {
+        const a = ground[i],
+          b = ground[j];
         const dx = b.x - a.x,
           dy = b.y - a.y,
           d = Math.hypot(dx, dy) || 1,
           min = (a.r + b.r) * 1.1;
         if (isFinite(d) && d < min) {
-          const p = ((min - d) / 2) * 0.2,
+          const p = Math.min(0.25, ((min - d) / 2) * 0.2),
             nx = dx / d,
             ny = dy / d;
           a.moveBy(-nx * p, -ny * p);

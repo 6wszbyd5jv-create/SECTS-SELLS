@@ -735,7 +735,7 @@ export class Fight {
     if (this.pull) this.pullSleds(dt);
     if (this.race)
       for (const b of this.all)
-        if (!b.finished && (this.pull ? b.sled.x : b.nodes[0].x) >= this.finishX) {
+        if (!b.finished && b.nodes[0].x >= this.finishX) {
           b.finished = true;
           this.finishOrder.push(b.team);
           sfx("coin");
@@ -1501,7 +1501,7 @@ export class Fight {
         this.over = true;
         this.result = { winner: this.finishOrder[0], how: "finish" };
       } else if (this.t >= this.limit()) {
-        const far = (i) => (this.pull ? this.sides[i].bodies[0].sled.x : this.sides[i].bodies[0].nodes[0].x);
+        const far = (i) => this.sides[i].bodies[0].nodes[0].x;
         this.over = true;
         this.result = { winner: this.sides.map((s, i) => i).sort((a, b) => far(b) - far(a))[0], how: "time" };
       }

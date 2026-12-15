@@ -7,13 +7,16 @@ $tests = @(
   @{ name = "species brawl"; query = "?speciessim=6"; seconds = 20; expect = "speciessim" },
   @{ name = "sumo"; query = "?speciessim=6&sumo"; seconds = 20; expect = "speciessim" },
   @{ name = "race"; query = "?speciessim=6&race=lanes"; seconds = 20; expect = "speciessim" },
+  @{ name = "weight pull"; query = "?speciessim=4&race=pull"; seconds = 30; expect = "speciessim" },
+  @{ name = "tweezers pick-up"; query = "?debug"; seconds = 15; expect = "DRAGTEST after drop"; eval = "import('/tools/dragtest.js')" },
   @{ name = "trait check"; query = "?traitsim=6"; seconds = 20; expect = "traitsim] done" },
   @{ name = "stomp"; query = "?stompsim=2"; seconds = 20; expect = "stompsim" },
   @{ name = "roster"; query = "?roster"; seconds = 15; expect = $null }
 )
 $failed = 0
 foreach ($t in $tests) {
-  $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $check -Query $t.query -Seconds $t.seconds 2>&1 | ForEach-Object { "$_" }
+  $extra = @(); if ($t.eval) { $extra = @("-Eval", $t.eval) }
+  $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $check -Query $t.query -Seconds $t.seconds @extra 2>&1 | ForEach-Object { "$_" }
   $ok = ($out -match "^PASS") -and (-not $t.expect -or ($out -match [regex]::Escape($t.expect)))
   if (-not $ok) { $failed++ }
   "{0,-5} {1}" -f $(if ($ok) { "PASS" } else { "FAIL" }), $t.name

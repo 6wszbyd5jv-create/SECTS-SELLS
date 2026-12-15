@@ -31,7 +31,8 @@ cv.addEventListener("pointerdown", (e) => {
     if (x < 0 || y < 0 || x > sc.W || y > sc.H) return;
     for (const b of [...S.tank.values()].reverse())
       if (S.hopper?.id !== b.bug.id && Math.hypot(x - b.x, y - b.y) < b.r * 1.7) {
-        S.drag = { kind: "bug", c: b, sx: x, sy: y, moved: false };
+        // keep the spot you grabbed it by under the tweezers, so it doesn't jump to centre itself on the cursor
+        S.drag = { kind: "bug", c: b, sx: x, sy: y, ox: b.x - x, oy: b.y - y, moved: false };
         return;
       }
     for (const it of itemSpots())
@@ -55,7 +56,7 @@ cv.addEventListener("pointermove", (e) => {
   if (!d || d.kind === "pellet") return;
   if (Math.hypot(x - d.sx, y - d.sy) > 4) d.moved = true;
   if (d.kind === "bug")
-    d.c.moveBy(x - d.c.x, y - d.c.y); // it follows the tweezers anywhere, even off over the table
+    d.c.moveBy(x + d.ox - d.c.x, y + d.oy - d.c.y); // it follows the tweezers anywhere, even off over the table
   else {
     const mw = mainBox().x1;
     save.itemPos[d.id] = { fx: clamp(x, 14, mw - 14) / mw, fy: clamp(y, 14, sc.H - 14) / sc.H };

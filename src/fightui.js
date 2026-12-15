@@ -123,8 +123,8 @@ export function endFight() {
     ? `by catching the most crickets (${w != null ? f.sides[w].kills : 0})`
     : f.race === "pull"
       ? r.how === "time"
-        ? "on time, having dragged its sled furthest"
-        : "by hauling its sled over the line first"
+        ? "on time, having hauled its sled furthest"
+        : "by crossing the line first with its sled"
       : f.race
         ? r.how === "time"
           ? "on time, furthest along the track"
