@@ -1,12 +1,12 @@
 // Loads the design sheets in data/ and checks every cell and reference before anything uses them.
 export const D = {};
-export const T = {};        // traits by id
-export const BY_SLOT = {};  // slot -> [trait]
-export const ITEMS = {};    // tank items by id
+export const T = {}; // traits by id
+export const BY_SLOT = {}; // slot -> [trait]
+export const ITEMS = {}; // tank items by id
 
 import { HEADS, ARMS, FEATS, HINDS } from "./parts.js";
 const SHEETS = ["config", "traits", "starters", "tankitems", "morphs", "species"];
-export const SPECIES = {};  // species by id
+export const SPECIES = {}; // species by id
 
 export async function loadData() {
   for (const s of SHEETS) {
@@ -26,7 +26,10 @@ export async function loadData() {
 const filled = (v) => v !== null && v !== undefined && v !== "" && !(typeof v === "number" && Number.isNaN(v));
 
 function checkTable(name, rows, out) {
-  if (!Array.isArray(rows)) { out.push(`${name}: not a list of rows`); return; }
+  if (!Array.isArray(rows)) {
+    out.push(`${name}: not a list of rows`);
+    return;
+  }
   const cols = new Set();
   rows.forEach((r) => Object.keys(r).forEach((k) => cols.add(k)));
   const ids = new Set();
@@ -52,7 +55,9 @@ function validate() {
     if (!base || base.slot !== s) out.push(`config baseTraits.${s} must be a ${s} trait`);
     if (!c.slotNames[s]) out.push(`config slotNames missing ${s}`);
   }
-  for (const g of c.numericGenes) if (!c.geneNames[g] || !c.levelNames[g] || c.levelNames[g].length !== 4) out.push(`config gene ${g} needs a name and 4 level names`);
+  for (const g of c.numericGenes)
+    if (!c.geneNames[g] || !c.levelNames[g] || c.levelNames[g].length !== 4)
+      out.push(`config gene ${g} needs a name and 4 level names`);
   if (c.speeds.length !== 4) out.push("config speeds needs 4 entries");
   const spIds = new Set(D.species.map((s) => s.id));
   for (const s of D.starters) if (!spIds.has(s.species)) out.push(`starters ${s.id}: unknown species ${s.species}`);
@@ -65,9 +70,11 @@ function validate() {
     if (!HEADS[s.head]) out.push(`species ${s.id}: unknown head ${s.head}`);
     if (!ARMS[s.arms]) out.push(`species ${s.id}: unknown arms ${s.arms}`);
     if (!HINDS[s.hindLegs]) out.push(`species ${s.id}: unknown hind legs ${s.hindLegs}`);
-    if (!["none", "stripes", "bands", "spots", "chevrons"].includes(s.pattern)) out.push(`species ${s.id}: unknown pattern ${s.pattern}`);
+    if (!["none", "stripes", "bands", "spots", "chevrons"].includes(s.pattern))
+      out.push(`species ${s.id}: unknown pattern ${s.pattern}`);
     if (!/^#[0-9a-f]{6}$/i.test(s.pcolor)) out.push(`species ${s.id}: pcolor must be like #1a2b3c`);
-    for (const k of ["thorax", "body", "tail"]) if (!FEATS[s[k]]) out.push(`species ${s.id}: unknown ${k} feature ${s[k]}`);
+    for (const k of ["thorax", "body", "tail"])
+      if (!FEATS[s[k]]) out.push(`species ${s.id}: unknown ${k} feature ${s[k]}`);
   }
   for (const it of D.tankitems) if (it.cost < 0) out.push(`tankitems ${it.id}: negative cost`);
   return out;

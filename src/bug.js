@@ -3,20 +3,51 @@
 import { D, T, BY_SLOT, SPECIES } from "./data.js";
 import { pick, chance, weighted, rint, rnd, clamp } from "./rng.js";
 import { save } from "./save.js";
-import { baseMorph, randomMorph, breedMorph, fromPreset, presetById } from "./morph.js";
+import { baseMorph, randomMorph, breedMorph, fromPreset } from "./morph.js";
 import { plainParts, fitSegs, upgradeParts, breedParts, kitSummary } from "./parts.js";
 export const segCount = (m) => 1 + m.abdN;
 // How a bug looks beyond its parts: a narrow waist, hard glossy wing-cases, and a pattern in a second color. All inherited.
 export const PATTERNS = ["none", "stripes", "bands", "spots", "chevrons"];
 export const plainLook = () => ({ waist: 0, shell: 0, pattern: "none", pcolor: "#222222", eyes: 1 });
 // eye size by species (big on hunters and flyers); not a sheet column since it's only for looks
-const EYES = { tiger: 1.8, mantis: 1.9, wasp: 1.5, bee: 1.4, grasshopper: 1.4, assassin: 1.2, flea: 1.1, firefly: 1.3, spider: 0.8, centipede: 0.5, spinycat: 0.6, acidcat: 0.6, scorpion: 0.6, weta: 0.9 };
-const hexMix = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, "0")).join("");
+const EYES = {
+  tiger: 1.8,
+  mantis: 1.9,
+  wasp: 1.5,
+  bee: 1.4,
+  grasshopper: 1.4,
+  assassin: 1.2,
+  flea: 1.1,
+  firefly: 1.3,
+  spider: 0.8,
+  centipede: 0.5,
+  spinycat: 0.6,
+  acidcat: 0.6,
+  scorpion: 0.6,
+  weta: 0.9,
+};
+const hexMix = (a, b, t) =>
+  "#" +
+  [1, 3, 5]
+    .map((i) =>
+      Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("");
 function breedLook(a = plainLook(), b = plainLook(), mut) {
-  const P = chance(0.5) ? a : b, Q = P === a ? b : a;
-  const look = { eyes: ((a.eyes ?? 1) + (b.eyes ?? 1)) / 2 * (chance(mut) ? rnd(0.7, 1.4) : 1), waist: chance(0.4) ? (a.waist + b.waist) / 2 : P.waist, shell: chance(0.4) ? (a.shell + b.shell) / 2 : P.shell, pattern: P.pattern, pcolor: P.pattern === Q.pattern ? hexMix(P.pcolor, Q.pcolor, Math.random()) : P.pcolor };
+  const P = chance(0.5) ? a : b,
+    Q = P === a ? b : a;
+  const look = {
+    eyes: (((a.eyes ?? 1) + (b.eyes ?? 1)) / 2) * (chance(mut) ? rnd(0.7, 1.4) : 1),
+    waist: chance(0.4) ? (a.waist + b.waist) / 2 : P.waist,
+    shell: chance(0.4) ? (a.shell + b.shell) / 2 : P.shell,
+    pattern: P.pattern,
+    pcolor: P.pattern === Q.pattern ? hexMix(P.pcolor, Q.pcolor, Math.random()) : P.pcolor,
+  };
   if (chance(mut * 0.6)) look.pattern = pick(PATTERNS.filter((x) => x !== look.pattern));
-  if (chance(mut * 0.6)) look.pcolor = hexMix(look.pcolor, pick(["#1a1410", "#f3ecc8", "#f2e05a", "#c8402a", "#3a6ad0", "#ffffff"]), 0.5);
+  if (chance(mut * 0.6))
+    look.pcolor = hexMix(look.pcolor, pick(["#1a1410", "#f3ecc8", "#f2e05a", "#c8402a", "#3a6ad0", "#ffffff"]), 0.5);
   if (chance(mut * 0.4)) look.waist = clamp(look.waist + pick([-0.4, 0.4]), 0, 1);
   if (chance(mut * 0.4)) look.shell = clamp(look.shell + pick([-0.4, 0.4]), 0, 1);
   return look;
@@ -48,7 +79,8 @@ export function makeBug(genes, o = {}) {
     genes: { ...baseGenes(), ...genes, morph: genes.morph || baseMorph(), look: genes.look || plainLook() },
     parents: o.parents ?? [],
     wild: !!o.wild,
-    wins: 0, fights: 0,
+    wins: 0,
+    fights: 0,
     seed: Math.random() * 100,
   };
   b.genes.parts = fitSegs(b.genes.parts || plainParts(segCount(b.genes.morph)), segCount(b.genes.morph));
@@ -68,10 +100,15 @@ export const legsLost = (bug) => (bug.legs || []).filter((l) => !l).length;
 export const legLoss = (g, legs) => ((legs || []).filter((l) => !l).length * 6) / Math.max(2, g.morph.legs.length);
 // How fast its legs can carry it: longer legs stride further; missing ones slow it down.
 export function legSpeed(g, legs) {
-  const m = g.morph, alive = m.legs.filter((l, i) => !legs || legs[i]);
+  const m = g.morph,
+    alive = m.legs.filter((l, i) => !legs || legs[i]);
   if (!alive.length) return 0.15;
   const avg = alive.reduce((s, l) => s + l.upper + l.lower, 0) / alive.length;
-  return clamp((avg / 1.5) ** 0.35, 0.7, 1.22) * clamp((alive.length / 6) ** 0.35, 0.5, 1.25) * (alive.length / m.legs.length) ** 0.5;
+  return (
+    clamp((avg / 1.5) ** 0.35, 0.7, 1.22) *
+    clamp((alive.length / 6) ** 0.35, 0.5, 1.25) *
+    (alive.length / m.legs.length) ** 0.5
+  );
 }
 const areaOf = (m) => m.headL * m.headW + m.thoraxL * m.thoraxW + m.abdL * m.abdW;
 export function regrowLeg(bug) {
@@ -87,15 +124,32 @@ export const maxHp = (g) => g.hearts * 2 + (g.size - 1);
 export const armorOf = (g) => (g.parts ? g.parts.segs.filter((s) => s.feat === "armor").length : 0);
 // Half hearts dealt by a front hit, before the weapon's own bonus.
 export const strengthOf = (g) => g.strength + (g.size === 3 ? 1 : 0);
-export const massOf = (g) => Math.max(0.4, (1 + (g.size - 1) * D.config.massPerSize + sumT(g, "mass") + (g.parts && g.parts.head.kind !== "jaws" ? g.parts.head.size * 0.15 : 0) + (g.parts ? g.parts.segs.filter((s) => s.feat === "armor").length * 0.15 : 0)) * clamp(areaOf(g.morph) / 1.62, 0.5, 2.2));
+export const massOf = (g) =>
+  Math.max(
+    0.4,
+    (1 +
+      (g.size - 1) * D.config.massPerSize +
+      sumT(g, "mass") +
+      (g.parts && g.parts.head.kind !== "jaws" ? g.parts.head.size * 0.15 : 0) +
+      (g.parts ? g.parts.segs.filter((s) => s.feat === "armor").length * 0.15 : 0)) *
+      clamp(areaOf(g.morph) / 1.62, 0.5, 2.2),
+  );
 export const radiusOf = (g) => D.config.radiusBase + g.size * D.config.radiusPerSize;
 // Broad, many-legged bodies are hard to tip over; narrow ones on few legs go over easily.
-export const flipVulnOf = (g) => prodT(g, "flipVuln") * clamp(0.85 / Math.max(g.morph.thoraxW, g.morph.abdW), 0.6, 1.5) * clamp(Math.sqrt(6 / g.morph.legs.length), 0.6, 1.4);
+export const flipVulnOf = (g) =>
+  prodT(g, "flipVuln") *
+  clamp(0.85 / Math.max(g.morph.thoraxW, g.morph.abdW), 0.6, 1.5) *
+  clamp(Math.sqrt(6 / g.morph.legs.length), 0.6, 1.4);
 
 export function recoverTime(g, lost = 0) {
   const c = D.config;
-  const t = c.legRecover * lost + c.recoverBase + c.recoverPerHeart * (g.hearts - 1) + c.recoverPerStrength * (g.strength - 1) + c.recoverPerSize * (g.size - 1)
-    + sumT(g, "recover");
+  const t =
+    c.legRecover * lost +
+    c.recoverBase +
+    c.recoverPerHeart * (g.hearts - 1) +
+    c.recoverPerStrength * (g.strength - 1) +
+    c.recoverPerSize * (g.size - 1) +
+    sumT(g, "recover");
   return Math.max(0.3, t);
 }
 export const canRecover = (g) => recoverTime(g) < D.config.pinSeconds;
@@ -108,7 +162,8 @@ export function hurtSpeedMul(g, hurt, lost = 0) {
 }
 export const hurtOf = (bug) => clamp(1 - bug.hp / maxHp(bug.genes), 0, 1);
 export function condition(bug) {
-  const h = hurtOf(bug), l = legsLost(bug);
+  const h = hurtOf(bug),
+    l = legsLost(bug);
   const word = h <= 0 ? "Healthy" : h < 0.34 ? "Scuffed" : h < 0.67 ? "Battered" : "Barely standing";
   return l ? `${word}, ${l} leg${l > 1 ? "s" : ""} missing` : word;
 }
@@ -144,14 +199,26 @@ export function ancestryText(g) {
 // A purebred of a species, with a little natural variation in its body.
 export function speciesBug(id, o = {}) {
   const sp = SPECIES[id] || D.species[0];
-  const g = { ...baseGenes(), morph: fromPreset(sp, 0.06), anc: { [sp.id]: 1 }, look: { waist: sp.waist, shell: sp.shell, pattern: sp.pattern, pcolor: sp.pcolor, eyes: EYES[sp.id] ?? 1 } };
+  const g = {
+    ...baseGenes(),
+    morph: fromPreset(sp, 0.06),
+    anc: { [sp.id]: 1 },
+    look: { waist: sp.waist, shell: sp.shell, pattern: sp.pattern, pcolor: sp.pcolor, eyes: EYES[sp.id] ?? 1 },
+  };
   for (const k of D.config.numericGenes) g[k] = sp[k];
   for (const k of D.config.slots) g[k] = sp[k];
-  const n = segCount(g.morph), p = plainParts(n);
+  const n = segCount(g.morph),
+    p = plainParts(n);
   p.head = { kind: sp.head, size: sp.headSize, count: 1 };
-  p.arms = sp.arms; p.armSize = sp.arms === "pincers" ? 1.3 : 1; p.hindLegs = sp.hindLegs; p.antennae = sp.antennae;
+  p.arms = sp.arms;
+  p.armSize = sp.arms === "pincers" ? 1.3 : 1;
+  p.hindLegs = sp.hindLegs;
+  p.antennae = sp.antennae;
   // body spikes go on every other segment, leaving gaps an attacker can reach through
-  p.segs.forEach((s, i) => { s.feat = i === 0 ? sp.thorax : sp.body === "spikes" && i % 2 === 0 ? "none" : sp.body; s.len = sp.tailLen; });
+  p.segs.forEach((s, i) => {
+    s.feat = i === 0 ? sp.thorax : sp.body === "spikes" && i % 2 === 0 ? "none" : sp.body;
+    s.len = sp.tailLen;
+  });
   if (sp.tail !== "none" && n > 1) p.segs[n - 1] = { feat: sp.tail, len: sp.tailLen };
   g.parts = fitSegs(p, n);
   return makeBug(g, { hue: o.hue ?? Math.round((sp.hue + rint(-10, 10) + 360) % 360), ...o });
@@ -159,16 +226,25 @@ export function speciesBug(id, o = {}) {
 export const randomSpeciesBug = (o = {}) => speciesBug(weighted(D.species, (s) => s.weight).id, o);
 // A first-cross hybrid of two different random species.
 export function randomHybrid(o = {}) {
-  const a = randomSpeciesBug(), b = speciesBug(weighted(D.species.filter((s) => !a.genes.anc[s.id]), (s) => s.weight).id);
+  const a = randomSpeciesBug(),
+    b = speciesBug(
+      weighted(
+        D.species.filter((s) => !a.genes.anc[s.id]),
+        (s) => s.weight,
+      ).id,
+    );
   const egg = breed(a, b, 0.04);
   return makeBug(egg.genes, { hue: egg.hue, gen: 2, ...o });
 }
 
 // Every way a bug can get one step better: a gene up by one, or a non-basic trait.
 function upgradeOptions(g) {
-  const c = D.config, opts = [];
+  const c = D.config,
+    opts = [];
   for (const k of c.numericGenes) if (g[k] < 3) opts.push({ k, v: g[k] + 1 });
-  for (const s of c.slots) for (const t of BY_SLOT[s]) if (t.id !== c.baseTraits[s] && t.id !== g[s]) opts.push({ k: s, v: t.id, w: t.weight });
+  for (const s of c.slots)
+    for (const t of BY_SLOT[s])
+      if (t.id !== c.baseTraits[s] && t.id !== g[s]) opts.push({ k: s, v: t.id, w: t.weight });
   return opts;
 }
 
@@ -188,7 +264,10 @@ export function bugWith(n, o = {}) {
   const used = new Set();
   // about half of a bug's improvements are body parts, the rest stats and instincts
   for (let i = 0; i < n; i++) {
-    if (Math.random() < 0.5) { g.parts = upgradeParts(g.parts); continue; }
+    if (Math.random() < 0.5) {
+      g.parts = upgradeParts(g.parts);
+      continue;
+    }
     const k = upgrade(g, used);
     if (D.config.slots.includes(k)) used.add(k);
   }
@@ -211,7 +290,11 @@ export function breed(a, b, extraMutation = 0) {
     if (chance(c.mutationChance + extraMutation)) {
       const before = g[k];
       if (c.numericGenes.includes(k)) g[k] = g[k] === 1 ? 2 : g[k] === 3 ? 2 : g[k] + pick([-1, 1]);
-      else g[k] = weighted(BY_SLOT[k].filter((t) => t.id !== before), (t) => t.weight + 1).id;
+      else
+        g[k] = weighted(
+          BY_SLOT[k].filter((t) => t.id !== before),
+          (t) => t.weight + 1,
+        ).id;
       mutated.push(k);
     }
   }

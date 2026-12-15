@@ -2,7 +2,7 @@
 # and errors, and saves screenshots at the given seconds. Optional JS steps run at given seconds.
 # Usage: tools/drive.ps1 -Url ... -Seconds 60 -ShotsAt "5,20,40" -Prefix shots/run
 param([string]$Url, [int]$Seconds = 30, [string]$ShotsAt = "", [string]$Prefix = "shots/drive", [int]$W = 1280, [int]$H = 720, [string]$Eval = "", [int]$EvalAt = 0)
-$chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+$chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1; if (-not $chrome) { throw "Chrome or Edge not found" }
 $port = Get-Random -Minimum 20000 -Maximum 40000
 $profile = Join-Path $env:TEMP ("bb-prof-" + [guid]::NewGuid())
 $p = Start-Process -FilePath $chrome -ArgumentList @("--headless=new", "--mute-audio", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=$port", "--user-data-dir=$profile", "--window-size=$W,$H", "about:blank") -PassThru -WindowStyle Hidden
