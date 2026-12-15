@@ -1,6 +1,6 @@
 // Body-part genes. Every bug has a head, a pair of arms (or none), and a feature on each
 // body segment (index 0 is the thorax, then the abdomen segments). One big hybrid gene pool.
-import { rnd, rint, pick, chance, clamp, weighted } from "./rng.js";
+import { rnd, pick, chance, clamp, weighted } from "./rng.js";
 
 export const HEADS = {
   jaws:      { name: "Jaws",            desc: "A small bite right at the face." },

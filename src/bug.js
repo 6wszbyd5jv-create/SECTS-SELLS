@@ -3,7 +3,7 @@
 import { D, T, BY_SLOT, SPECIES } from "./data.js";
 import { pick, chance, weighted, rint, rnd, clamp } from "./rng.js";
 import { save } from "./save.js";
-import { baseMorph, randomMorph, breedMorph, fromPreset, presetById } from "./morph.js";
+import { baseMorph, randomMorph, breedMorph, fromPreset } from "./morph.js";
 import { plainParts, fitSegs, upgradeParts, breedParts, kitSummary } from "./parts.js";
 export const segCount = (m) => 1 + m.abdN;
 // How a bug looks beyond its parts: a narrow waist, hard glossy wing-cases, and a pattern in a second color. All inherited.

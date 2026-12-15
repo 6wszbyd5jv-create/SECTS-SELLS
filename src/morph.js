@@ -1,7 +1,7 @@
 // Body plans as genes: segment proportions, abdomen segments, and every leg on its own.
 // All lengths are in units of the bug's radius (which its Size gene sets).
 import { D } from "./data.js";
-import { rnd, rint, pick, chance, weighted, clamp } from "./rng.js";
+import { rnd, pick, chance, weighted, clamp } from "./rng.js";
 
 export const LIMITS = {
   headL: [0.22, 1.2], headW: [0.28, 1.35], thoraxL: [0.28, 1.0], thoraxW: [0.35, 1.25],

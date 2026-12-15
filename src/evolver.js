@@ -1,7 +1,7 @@
 // Background worker: breeds the professional bracket bugs by running arena generations
 // out of sight. Each generation: two 8-bug brawls; the top 2 of each, plus two fresh purebreds,
 // parent the next 16. Only bred bugs are kept, so every pro is a hybrid.
-import { D, loadData } from "./data.js";
+import { loadData } from "./data.js";
 import { breed, makeBug, randomSpeciesBug } from "./bug.js";
 import { Fight, genArena } from "./fight.js";
 

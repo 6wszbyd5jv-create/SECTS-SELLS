@@ -1,6 +1,6 @@
 // A bug's physical body: a chain of segments that bends, legs that plant and push,
 // and weapons that wobble on springs. Fights, the tank and portraits all use this.
-import { D, T } from "./data.js";
+
 import { clamp, rnd } from "./rng.js";
 
 const TAU = Math.PI * 2;

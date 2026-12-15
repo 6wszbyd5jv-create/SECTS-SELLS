@@ -1,9 +1,9 @@
 // 1v1 bug fights between walking, wobbling bodies: brains aim (badly), legs carry them,
 // and hits land on whichever body part the weapon actually touches.
-import { D, T } from "./data.js";
+import { D } from "./data.js";
 import { rnd, rint, pick, seeded, clamp } from "./rng.js";
-import { maxHp, strengthOf, massOf, radiusOf, recoverTime, hitDamage, hurtSpeedMul, legLoss, legSpeed, flipVulnOf, awarenessOf } from "./bug.js";
-import { Creature, DT } from "./creature.js";
+import { maxHp, massOf, radiusOf, legSpeed, flipVulnOf, awarenessOf } from "./bug.js";
+import { Creature } from "./creature.js";
 import { sfx } from "./audio.js";
 
 const TAU = Math.PI * 2;
