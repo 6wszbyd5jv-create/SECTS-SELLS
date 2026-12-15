@@ -8,6 +8,7 @@ import { portrait } from "./drawbug.js";
 import { Fight } from "./fight.js";
 import { genArena } from "./arenamap.js";
 import { fromPreset, presetById } from "./morph.js";
+import { physCheck } from "./physcheck.js";
 import { crickets } from "./races.js";
 import { chance, pick } from "./rng.js";
 import { traitTags } from "./sandbox.js";
@@ -151,6 +152,10 @@ export function runSim() {
 
 // ---------------------------------------------------------------- dev tools run from boot
 export function runDevTool() {
+  if (params.has("physcheck")) {
+    physCheck(Number(params.get("physcheck")) || 2);
+    return true;
+  }
   if (params.has("replaytest")) {
     // The same map, bugs and seed must give the same fight, every time (?replaytest=N fights).
     const N = Number(params.get("replaytest")) || 5;
