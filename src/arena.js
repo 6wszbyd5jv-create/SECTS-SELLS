@@ -261,39 +261,39 @@ export function showArena() {
   const main = pageShell("arena");
   // which event: fights (with the pro brackets) or sumo
   S.event ||= "fight";
-  const ev = el("div", "row");
+  const ev = el("div", "subtabs");
   ev.appendChild(
-    btn("Fights", "" + (S.event === "fight" ? "" : " alt"), () => {
+    btn("Fights", S.event === "fight" ? "on" : "", () => {
       S.event = "fight";
       showArena();
     }),
   );
   ev.appendChild(
-    btn("Sumo", "" + (S.event === "sumo" ? "" : " alt"), () => {
+    btn("Sumo", S.event === "sumo" ? "on" : "", () => {
       S.event = "sumo";
       showArena();
     }),
   );
   ev.appendChild(
-    btn("Races", "" + (S.event === "race" ? "" : " alt"), () => {
+    btn("Races", S.event === "race" ? "on" : "", () => {
       S.event = "race";
       showArena();
     }),
   );
   ev.appendChild(
-    btn("Pulling", "" + (S.event === "pull" ? "" : " alt"), () => {
+    btn("Pulling", S.event === "pull" ? "on" : "", () => {
       S.event = "pull";
       showArena();
     }),
   );
   ev.appendChild(
-    btn("Hunting", "" + (S.event === "hunt" ? "" : " alt"), () => {
+    btn("Hunting", S.event === "hunt" ? "on" : "", () => {
       S.event = "hunt";
       showArena();
     }),
   );
   ev.appendChild(
-    btn("Stompathon", "" + (S.event === "stomp" ? "" : " alt"), () => {
+    btn("Stompathon", S.event === "stomp" ? "on" : "", () => {
       S.event = "stomp";
       showArena();
     }),

@@ -135,6 +135,8 @@ export function cardHTML(bug) {
   return `<div class="nm">${bug.name}</div><div class="muted">${archetype(bug.genes)}</div><div class="${bug.hunger > 0 || hurt ? "bad" : "muted"}" style="font-size:11px">${status}</div>${recordOf(bug) ? `<div class="muted" style="font-size:11px">${recordOf(bug)}</div>` : ""}`;
 }
 
+const TAB_ICONS = { tank: "🪴", shop: "🛒", arena: "🏟️", sandbox: "🧪" };
+
 // The bar across the top of every screen.
 export function navBar(cur) {
   const n = el("div", "nav");
@@ -144,11 +146,17 @@ export function navBar(cur) {
     ["shop", "Shop", showShop],
     ["arena", "Arena", showArena],
     ["sandbox", "Sandbox", showSandbox],
-  ])
-    n.appendChild(btn(label, "small" + (cur === id ? " on" : " alt"), fn));
+  ]) {
+    const t = btn(`<span class="ico">${TAB_ICONS[id]}</span>${label}`, "tab" + (cur === id ? " on" : ""), fn);
+    n.appendChild(t);
+  }
   n.appendChild(el("span", "spacer"));
-  n.appendChild(el("span", "day", `Day ${save.day}`));
-  n.appendChild(el("span", "food", `Food: ${save.food}`));
+  n.appendChild(el("span", "pill", `Day <b>${save.day}</b>`));
+  const food = el("span", "pill", `<span class="pellet"></span><b>${save.food}</b> food`);
+  // the pill bounces when your food changes
+  if (S.lastFood !== undefined && S.lastFood !== save.food) food.classList.add("bump");
+  S.lastFood = save.food;
+  n.appendChild(food);
   n.appendChild(
     btn("End day", "small", () => {
       newDay();

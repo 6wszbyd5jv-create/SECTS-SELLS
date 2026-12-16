@@ -1,6 +1,6 @@
 // The shop and the bug detail window.
 import { sfx } from "./audio.js";
-import { archetype } from "./bug.js";
+import { archetype, isPure } from "./bug.js";
 import { S, btn, bugById, el, log, pageShell, toast, ui } from "./core.js";
 import { D } from "./data.js";
 import { capacity, rollCatcher, upg } from "./days.js";
@@ -9,100 +9,194 @@ import { save, writeSave } from "./save.js";
 import { notable, renderTank, syncTank } from "./tank.js";
 
 // ---------------------------------------------------------------- shop
+// What a piece of gear does, as short plain chips.
+function effectChips(it) {
+  const out = [];
+  if (it.eggs) out.push(`+${it.eggs} egg slot`);
+  if (it.legLen) out.push(`+${Math.round(it.legLen * 100)}% leg length`);
+  if (it.legPairs) out.push(`+${Math.round(it.legPairs * 100)}% extra leg pair`);
+  if (it.headGrow) out.push(`+${Math.round(it.headGrow * 100)}% head weapons`);
+  if (it.spikes) out.push(`+${Math.round(it.spikes * 100)}% spikes and tails`);
+  if (it.mutate) out.push(`+${Math.round(it.mutate * 100)}% odd eggs`);
+  return out;
+}
+
+const chip2 = (text, cls = "") => `<span class="chip2 ${cls}">${text}</span>`;
+const priceHTML = (cost, short) =>
+  `<span class="price${short ? " short" : ""}"><span class="pellet"></span>${cost}</span>`;
+
+// One card on the shelf. state: "buy", "owned" or "sold". why: a reason the buy button is switched off.
+function shopCard({ id, stage, small, badge, rare, name, sub, chips, cost, state, why, onBuy, label = "Buy" }) {
+  const afford = save.food >= cost;
+  const can = state === "buy" && afford && !why;
+  const card = el("div", "item" + (state === "owned" ? " owned" : state === "sold" ? " sold" : can ? " can" : ""));
+  if (S.flash === id) {
+    card.classList.add("bought");
+    S.flash = null;
+  }
+  const st = el("div", "stage" + (small ? " small" : ""));
+  st.appendChild(stage);
+  if (badge) st.appendChild(el("div", "badge" + (rare ? " rare" : ""), badge));
+  card.appendChild(st);
+  card.appendChild(el("div", "name", name));
+  card.appendChild(el("div", "sub", sub));
+  if (chips?.length) card.appendChild(el("div", "chips2", chips.join("")));
+  const row = el("div", "buyrow");
+  if (state === "owned") row.appendChild(el("div", "stamp", "✓ In your tank"));
+  else if (state === "sold") row.appendChild(el("div", "stamp", "Sold"));
+  else {
+    row.innerHTML = priceHTML(cost, !afford);
+    if (!afford) row.appendChild(el("div", "need", `Need ${cost - save.food} more food`));
+    else if (why) row.appendChild(el("div", "need", why));
+    else row.appendChild(btn(label, "", onBuy));
+  }
+  card.appendChild(row);
+  return card;
+}
+
 export function showShop() {
   const c = D.config;
   if (!save.catcher || save.catcher.day !== save.day) rollCatcher();
+  const keepScroll = document.querySelector(".pagemain")?.scrollTop || 0;
   S.screen = "shop";
   S.fight = null;
+  if (!["bugs", "gear", "upgrades"].includes(S.shopTab)) S.shopTab = "bugs";
   const m = pageShell("shop");
-  m.appendChild(el("h2", "", "Tank gear"));
-  m.appendChild(el("div", "muted", "Gear stays in your tank for good and shapes every egg laid after you buy it."));
-  const items = el("div", "choices");
-  for (const it of D.tankitems) {
-    const owned = (save.items || []).includes(it.id);
-    const card = el("div", "icard" + (owned ? " owned" : ""));
-    card.appendChild(itemIcon(it.draw, 54));
-    card.insertAdjacentHTML("beforeend", `<b>${it.name}</b><span>${it.desc}</span>`);
-    if (owned) card.appendChild(el("div", "muted", "In your tank"));
-    else card.appendChild(btn(`Buy · ${it.cost} food`, "small", () => buyItem(it), save.food < it.cost));
-    items.appendChild(card);
-  }
-  m.appendChild(items);
-  // tank upgrades: bigger tank (three sizes), a heat lamp for the eggs, an auto-feeder
-  m.appendChild(el("h2", "", "Tank upgrades"));
-  const ups = el("div", "choices"),
-    U = upg(),
+  const U = upg(),
     tc = c.tankUpgrades;
-  const upCard = (name, desc, cost, owned, buy, icon) => {
-    const card = el("div", "icard" + (owned ? " owned" : ""));
-    card.appendChild(itemIcon(icon, 54));
-    card.insertAdjacentHTML("beforeend", `<b>${name}</b><span>${desc}</span>`);
-    if (owned) card.appendChild(el("div", "muted", "Installed"));
-    else
-      card.appendChild(
-        btn(
-          `Buy · ${cost} food`,
-          "small",
-          () => {
+  const room = save.bugs.length < capacity();
+  const owned = D.tankitems.filter((it) => (save.items || []).includes(it.id)).length;
+  const forSale = save.catcher.bugs.filter((b) => !b.sold).length;
+  const installed = U.tank + (U.lamp ? 1 : 0) + (U.feeder ? 1 : 0);
+
+  const hero = el("div", "hero");
+  hero.innerHTML = `<div class="grow"><h1>The Bug Shop</h1><p>${
+    S.shopTab === "bugs"
+      ? "Today's catch from the bug catcher. A new lot arrives tomorrow."
+      : S.shopTab === "gear"
+        ? "Gear stays in your tank for good and shapes every egg laid after you buy it."
+        : "Upgrades make your whole tank better."
+  }</p></div>`;
+  m.appendChild(hero);
+
+  const tabs = el("div", "subtabs");
+  for (const [id, label, count] of [
+    ["bugs", "🪲 Bugs", `${forSale} left`],
+    ["gear", "🧰 Gear", `${owned}/${D.tankitems.length}`],
+    ["upgrades", "⚙️ Upgrades", `${installed}/${tc.length + 2}`],
+  ]) {
+    const b = btn(`${label}<span class="count">${count}</span>`, S.shopTab === id ? "on" : "", () => {
+      S.shopTab = id;
+      showShop();
+    });
+    tabs.appendChild(b);
+  }
+  m.appendChild(tabs);
+
+  const shelf = el("div", "shelf");
+  if (S.shopTab === "bugs") {
+    for (const b of save.catcher.bugs) {
+      const pure = isPure(b.genes);
+      const stage = el("div");
+      stage.appendChild(portrait(b, 130));
+      shelf.appendChild(
+        shopCard({
+          id: b.id ?? b.name,
+          stage,
+          badge: b.sold ? "" : "Fresh today",
+          name: b.name,
+          sub: archetype(b.genes),
+          chips: [pure ? chip2("Purebred: breeding stock", "info") : chip2("Hybrid: can compete", "")],
+          cost: b.price,
+          state: b.sold ? "sold" : "buy",
+          why: room ? "" : "Your tank is full",
+          onBuy: () => buyBug(b),
+          label: "Buy bug",
+        }),
+      );
+    }
+    if (!room) shelf.appendChild(el("div", "empty", "Your tank is full. Turn a bug into food to make room."));
+  } else if (S.shopTab === "gear") {
+    for (const it of D.tankitems) {
+      const has = (save.items || []).includes(it.id);
+      shelf.appendChild(
+        shopCard({
+          id: it.id,
+          stage: itemIcon(it.draw, 88),
+          small: true,
+          name: it.name,
+          sub: it.desc,
+          chips: effectChips(it).map((t) => chip2(t)),
+          cost: it.cost,
+          state: has ? "owned" : "buy",
+          onBuy: () => buyItem(it),
+        }),
+      );
+    }
+  } else {
+    const upgrade = (id, name, desc, cost, done, buy, icon, extra) =>
+      shelf.appendChild(
+        shopCard({
+          id,
+          stage: itemIcon(icon, 88),
+          small: true,
+          name,
+          sub: desc,
+          chips: extra,
+          cost,
+          state: done ? "owned" : "buy",
+          onBuy: () => {
             if (save.food < cost) return;
             save.food -= cost;
             buy();
             writeSave();
             sfx("coin");
+            S.flash = id;
             toast(`${name} installed.`);
             showShop();
           },
-          save.food < cost,
-        ),
+        }),
       );
-    ups.appendChild(card);
-  };
-  upCard(
-    U.tank < tc.length ? `Bigger Tank ${U.tank + 1}/${tc.length}` : "Biggest Tank",
-    `Room for 2 more bugs (now ${capacity()}).`,
-    tc[U.tank],
-    U.tank >= tc.length,
-    () => {
-      U.tank++;
-    },
-    "tank",
-  );
-  upCard(
-    "Heat Lamp",
-    "Keeps the hatchlings warm: they grow up a day sooner.",
-    c.lampCost,
-    U.lamp,
-    () => {
-      U.lamp = true;
-    },
-    "lamp",
-  );
-  upCard(
-    "Auto-Feeder",
-    "Feeds every hungry bug at the end of the day, while your food lasts.",
-    c.feederCost,
-    U.feeder,
-    () => {
-      U.feeder = true;
-    },
-    "feeder",
-  );
-  m.appendChild(ups);
-  m.appendChild(el("h2", "", "The Bug Catcher"));
-  m.appendChild(el("div", "muted", "Three bugs caught today. A new lot tomorrow."));
-  const bugs = el("div", "choices");
-  const room = save.bugs.length < capacity();
-  for (const b of save.catcher.bugs) {
-    const card = el("div", "fcard");
-    card.appendChild(portrait(b, 130));
-    // just a picture, a name and the species (or mix): judge it by its looks
-    card.insertAdjacentHTML("beforeend", `<b>${b.name}</b><div class="muted">${archetype(b.genes)}</div>`);
-    if (b.sold) card.appendChild(el("div", "muted", "Sold"));
-    else card.appendChild(btn(`Buy · ${b.price} food`, "small", () => buyBug(b), save.food < b.price || !room));
-    bugs.appendChild(card);
+    const pips = `<span class="pips">${tc.map((_, i) => `<i class="${i < U.tank ? "on" : ""}"></i>`).join("")}</span>`;
+    upgrade(
+      "tank",
+      U.tank < tc.length ? `Bigger Tank ${U.tank + 1}/${tc.length}` : "Biggest Tank",
+      `Room for 2 more bugs (you have room for ${capacity()} now).`,
+      tc[U.tank],
+      U.tank >= tc.length,
+      () => {
+        U.tank++;
+      },
+      "tank",
+      [chip2("+2 bug slots"), pips],
+    );
+    upgrade(
+      "lamp",
+      "Heat Lamp",
+      "Keeps the hatchlings warm: they grow up a day sooner.",
+      c.lampCost,
+      U.lamp,
+      () => {
+        U.lamp = true;
+      },
+      "lamp",
+      [chip2("Hatchlings grow 1 day sooner")],
+    );
+    upgrade(
+      "feeder",
+      "Auto-Feeder",
+      "Feeds every hungry bug at the end of the day, while your food lasts.",
+      c.feederCost,
+      U.feeder,
+      () => {
+        U.feeder = true;
+      },
+      "feeder",
+      [chip2("Feeds all bugs each night")],
+    );
   }
-  m.appendChild(bugs);
-  if (!room) m.appendChild(el("div", "muted", "Your tank is full. Turn a bug into food to make room."));
+  m.appendChild(shelf);
+  m.scrollTop = keepScroll;
 }
 
 export function buyItem(it) {
@@ -112,6 +206,7 @@ export function buyItem(it) {
   writeSave();
   sfx("coin");
   toast(`The ${it.name} is in your tank.`);
+  S.flash = it.id;
   log("bought", it.id);
   showShop();
 }
@@ -127,6 +222,7 @@ export function buyBug(b) {
   writeSave();
   sfx("win");
   toast(`<b>${bug.name}</b> joins your tank.`);
+  S.flash = b.id ?? b.name;
   log("bought bug", bug.name, notable(bug));
   syncTank();
   showShop();

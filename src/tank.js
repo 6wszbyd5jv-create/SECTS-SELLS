@@ -771,7 +771,7 @@ export function renderTank() {
     el(
       "span",
       "muted",
-      `🐞 ${save.bugs.length}/${capacity()}   🥚 ${save.eggs.length}/${eggCap()}   ·   Drag bugs and decorations. Drag pellets from the bowl to feed. Drop a bug in the grinder to sell it.`,
+      `🐞 ${save.bugs.length}/${capacity()}   🥚 ${save.eggs.length}/${eggCap()}   ·   Drag pellets to feed. Drop a bug in the grinder to sell it.`,
     ),
   );
   bar.appendChild(el("span", "spacer"));
